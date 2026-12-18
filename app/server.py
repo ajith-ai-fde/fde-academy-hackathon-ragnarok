@@ -77,11 +77,9 @@ def readyz():
         return JSONResponse(status_code=503, content={"status": "not ready", "reason": type(e).__name__})
 
 
-try:
-    from .ui import router as ui_router   # signed-in UI routes (Wave 2B/3A)
-    app.include_router(ui_router)
-except ImportError:  # pragma: no cover
-    pass
+from .session import router as session_router  # noqa: E402 - signed-in UI routes
+
+app.include_router(session_router)
 
 if (STATIC / "assets").exists():
     app.mount("/assets", StaticFiles(directory=STATIC / "assets"), name="assets")

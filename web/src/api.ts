@@ -1,0 +1,59 @@
+// Same-origin calls only. The browser never chooses an identity: the server derives it from the session cookie.
+export type Profile = {
+  signed_in: boolean; guest?: boolean; role?: string; name?: string | null; principal_id?: string | null;
+  business_date: string; csrf?: string; expires_in?: number; password_sign_in?: boolean;
+};
+export type Evidence = {source: string; label: string | null; file: string | null; locator: string | null; excerpt: string | null; note: string | null};
+export type BreakdownLine = {label: string; amount: number; note?: string | null};
+export type Display = {
+  choices?: string[];
+  evidence?: Evidence[];
+  breakdown?: {version: string; basis: string; payable: number; lines: BreakdownLine[]; excluded: BreakdownLine[]};
+  trend?: {city: string; series: {day: string; n: number}[]; total: number; unit: string};
+};
+export type AskResult = {answer: string; value: unknown; sources: string[]; refused: boolean; display?: Display};
+
+let csrf = '';
+
+async function call<T>(path: string, init: RequestInit = {}, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(path, {
+    ...init, signal, credentials: 'same-origin', cache: 'no-store',
+    headers: {'Content-Type': 'application/json', ...(csrf ? {'X-CSRF-Token': csrf} : {}), ...(init.headers || {})},
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(typeof body.detail === 'string' ? body.detail : 'The service is temporarily unavailable.');
+    (err as Error & {status?: number}).status = res.status;
+    throw err;
+  }
+  return body as T;
+}
+
+export async function getSession(): Promise<Profile> {
+  const p = await call<Profile>('/session');
+  csrf = p.csrf || '';
+  return p;
+}
+
+export async function signIn(body: {mode: 'guest'} | {mode: 'password'; principal_id: string; password: string}): Promise<Profile> {
+  const p = await call<Profile>('/session', {method: 'POST', body: JSON.stringify(body)});
+  csrf = p.csrf || '';
+  return p;
+}
+
+export async function signOut(): Promise<void> {
+  await call('/session', {method: 'DELETE'}).catch(() => undefined);
+  csrf = '';
+}
+
+export function ask(question: string, conversationId: string, signal?: AbortSignal): Promise<AskResult> {
+  return call<AskResult>('/ui/ask', {method: 'POST', body: JSON.stringify({question, conversation_id: conversationId})}, signal);
+}
+
+export function newConversationId(): string {
+  return (crypto.randomUUID?.() || Math.random().toString(36).slice(2)) as string;
+}
+
+const inrFmt = new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2});
+export const inr = (n: number) => `₹${inrFmt.format(n)}`;
+export const indian = (n: number) => inrFmt.format(n);

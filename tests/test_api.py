@@ -97,3 +97,11 @@ def test_follow_up_uses_conversation_memory():
     other = ask("And how much is payable on it?", conv="t-other")
     assert not first["refused"] and isinstance(again["value"], int)
     assert other["value"] in (None, "not_found") or other["value"] != again["value"]
+
+
+def test_daily_trend_phrasings_route_to_chart():
+    for q in ["How many losses were reported each day in Pune in the last 7 days?",
+              "How many claims were intimated per day in Pune in the last 7 days?"]:
+        b = ask(q)
+        assert isinstance(b["value"], int) and "per day" not in b["answer"] or "intimated" in b["answer"]
+    assert ask("How many losses were reported each day in Pune in the last 7 days?", {"id": "CU-11503", "role": "customer"})["refused"]

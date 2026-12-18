@@ -14,12 +14,11 @@ import threading
 import time
 from pathlib import Path
 
-from . import config
+from . import config, state_store
 
 TTL_S = 15 * 60
 _mem: dict[str, tuple[float, dict]] = {}
 _lock = threading.Lock()
-_db_ok: bool | None = None
 
 
 def _key(principal_id: str, role: str, conversation_id: str, session: str = "") -> str:
@@ -28,19 +27,7 @@ def _key(principal_id: str, role: str, conversation_id: str, session: str = "") 
 
 
 def _db() -> sqlite3.Connection | None:
-    global _db_ok
-    if _db_ok is False:
-        return None
-    try:
-        path: Path = config.state_db_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        con = sqlite3.connect(path, timeout=2)
-        con.execute("CREATE TABLE IF NOT EXISTS dialogue (k TEXT PRIMARY KEY, exp REAL, slots TEXT)")
-        _db_ok = True
-        return con
-    except Exception:  # noqa: BLE001 - fall back to memory
-        _db_ok = False
-        return None
+    return state_store.connect()
 
 
 def get(principal_id: str, role: str, conversation_id: str | None, session: str = "") -> dict:

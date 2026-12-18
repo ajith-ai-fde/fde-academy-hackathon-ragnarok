@@ -651,10 +651,11 @@ STATUS_WORDS = [("referred", r"waiting for (a )?(claims )?manager|referred|with 
 def count_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
     if not has(q, r"\bhow many\b|\bnumber of\b|\bcount\b|\btotal\b.*\bclaims\b"):
         return None
+    if has(q, r"each day|per day|daily|day by day|trend|last \d+ days|this week") and \
+            has(q, r"\bclaims?\b|\bloss(es)?\b|intimat|reported|accidents?"):
+        return trend_turn(q, p, s)
     if not has(q, r"\bclaims?\b"):
         return None
-    if has(q, r"each day|per day|daily|trend|last \d+ days|this week"):
-        return trend_turn(q, p, s)
     status = next((st for st, rx in STATUS_WORDS if re.search(rx, q)), None)
     city = s["city"]
     if p.role == "customer":
