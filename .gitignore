@@ -22,3 +22,12 @@ answers.jsonl
 /AGENTS.md
 /GEMINI.md
 /gemini-extension.json
+
+# Build outputs, local state and the built index (rebuilt from DATA_DIR on start)
+.build/
+.index/
+.state/
+app/static/
+web/node_modules/
+web/dist/
+.pytest_cache/

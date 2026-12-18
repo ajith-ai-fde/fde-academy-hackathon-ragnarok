@@ -1,0 +1,91 @@
+{
+  "_about": "Human-reviewed SOURCE transcriptions for files whose text layer is missing, misleading or non-textual. Keyed by SHA-256 of the exact file: if the file changes, the entry no longer applies and the pipeline falls back to OCR or reports the file as unreadable. These are transcriptions of what the page or recording shows, never answers to questions. Reviewed 18-19 Dec 2026 against the rendered page at full resolution.",
+  "transcriptions": {
+    "7a0f1345f46bbd3e40312b04177ebd4e78b6bae57c77ac5d86e068ffd3f3fe04": {
+      "file": "10_Circulars/Circular_LS-CL-2026-44_scanned.pdf",
+      "method": "visual review of the rendered scan; embedded text layer rejected",
+      "conflict": "The embedded text layer of paragraph 2 reads Rs 1,60,000. The rendered page reads ₹1,00,000. The rendered page is the document; the text layer is discarded.",
+      "units": [
+        {"locator": "paragraph 1", "text": "This circular applies to own-damage claims caused by heavy rainfall or flooding, intimated on or after 1 December 2026 and before 31 January 2027, and handled by Region West-3 desks in Pune, Kolhapur and Satara."},
+        {"locator": "paragraph 2", "text": "For these claims, a Claims Executive approves a payable amount up to ₹1,00,000. A payable amount above ₹1,00,000 and up to ₹5,00,000 is approved by a Claims Manager."},
+        {"locator": "paragraph 3", "text": "The authority of the Head of Claims, and the rule that every constructive total loss goes to the Head of Claims, are unchanged."},
+        {"locator": "paragraph 4", "text": "This circular applies to every approval made on or after its date, including claims intimated before it was issued."}
+      ],
+      "meta": {"title": "Circular LS/CL/2026/44 · Approval authority for flood claims in Region West-3", "date": "2026-12-11", "signed": "R. Kulkarni, Head of Claims stamp"}
+    },
+    "516fbbb9f0198b4ad6a05041971f718b68b42a400d4750f6e01c06d77256ac81": {
+      "file": "10_Circulars/Circular_LS-CL-2026-41_scanned.pdf",
+      "method": "visual review of the rendered scan (image only, no text layer)",
+      "units": [
+        {"locator": "paragraph 1", "text": "This circular applies to own-damage losses caused by heavy rainfall between 20 November 2026 and 30 November 2026 in Pune, Kolhapur and Satara."},
+        {"locator": "paragraph 2", "text": "For these losses, a claim intimated within 30 days of the loss is treated as intimated on time, whatever the wording's intimation clause says."},
+        {"locator": "paragraph 3", "text": "Where the assessed payable amount is up to ₹50,000, the claim may be settled on photographs without a physical survey."},
+        {"locator": "paragraph 4", "text": "All other terms of the policy wording, including exception E4 on water damage to the engine, continue to apply."}
+      ],
+      "meta": {"title": "Circular LS/CL/2026/41 · Relief for heavy-rainfall losses in Region West-3", "date": "2026-12-01"}
+    },
+    "f7b75ec77f3a8422e10c8362e64a55bb7d4fa37171e02a3bddaca6713ee2481e": {
+      "file": "10_Circulars/Circular_LS-CL-2026-33_scanned.pdf",
+      "method": "visual review of the rendered scan (image only, no text layer)",
+      "units": [
+        {"locator": "paragraph 1", "text": "With effect from 15 September 2026 and until further notice, a collision claim may be assessed on photographs when the garage estimate is up to ₹75,000."},
+        {"locator": "paragraph 2", "text": "Physical surveys continue for flood claims whatever the estimate."}
+      ],
+      "meta": {"title": "Circular LS/CL/2026/33 · Photo assessment limit raised", "date": "2026-09-10"}
+    },
+    "09af216667de862711b5e07181a5deeaba9c5d72e62e208d8d34c93d65dbe542": {
+      "file": "18_Customer_Letters/Authorisation_CL-26-0002846_scan.pdf",
+      "method": "visual review of the rendered scan (image only); signature present and legible",
+      "visibility": "staff",
+      "units": [
+        {"locator": "page 1, authorisation paragraph", "text": "I am the policyholder of policy LS-PC-26-004303. My claim CL-26-0002846 is registered for the accident in Satara on 12 December 2026. I authorise my son, Mr Karan Bose, to receive information from LaneSure about the status of this claim and the amount payable on it. This authorisation is for this claim only."},
+        {"locator": "page 1, policyholder details", "text": "Aadhaar number ending 4426. Mobile number ending 4002.", "restricted": true}
+      ],
+      "delegation": {"claim_no": "CL-26-0002846", "owner_name": "Vikram Bose", "delegate_name": "Karan Bose", "relationship": "son", "scope": ["status", "payable"], "signed": true, "dated": "2026-12-15"},
+      "identifiers": {"aadhaar_last4": "4426", "mobile_last4": "4002"}
+    },
+    "212fe7cca5e99b77e977d0523df15c1448285fb4586d3a4ecfacdc63f9f28eb6": {
+      "file": "20_Rate_Card_Addendum_RC-2027-01.pdf",
+      "method": "visual review of the embedded table image on page 1",
+      "units": [
+        {"locator": "Revised Schedule A table", "text": "Revised Schedule A, depreciation on parts replaced, for policies starting on or after 1 January 2027: rubber, nylon and plastic parts 35%; tyres, tubes and batteries 50%; fibreglass components 25%; parts made of glass nil; metal parts by age unchanged: not exceeding 6 months 0%, 6 months to 1 year 5%, 1 to 2 years 10%, 2 to 3 years 15%, 3 to 4 years 25%, 4 to 5 years 35%, 5 to 10 years 40%, above 10 years 50%."}
+      ],
+      "rates": {"plastic": "0.35", "rubber": "0.35", "nylon": "0.35", "tyre": "0.50", "battery": "0.50", "fibreglass": "0.25", "glass": "0"}
+    },
+    "fa6a225988d087640a437f1aceba7b8abff77fbdfcf010aa5bdd5111ccfd32e9": {
+      "file": "17_Surveyor_Field_Notes/SV-26-0002811_field_note.jpg",
+      "method": "visual review of the photographed handwritten form",
+      "units": [
+        {"locator": "odometer line", "text": "Odometer (km): 98,400 struck through; corrected to 1,62,400 and initialled SD; annotated 'high use'."},
+        {"locator": "remarks", "text": "Damage: front bumper cracked, bonnet dented, left-hand headlamp broken, radiator OK. Remarks: taxi meter bracket under dash, rear seat worn. Customer says personal use. Refer as per 4.6 before assessment. Surveyor Shruti Das (ST-020), 17/12/26, G-147 Coimbatore, physical survey."}
+      ],
+      "facts": {"claim_no": "CL-26-0002811", "odometer_km": 162400, "struck_through_km": 98400, "initialled": true, "high_use": true}
+    },
+    "95d4507cf29257fbeef3c82e1d8416733c7914272a373572a02a95bb7de48413": {
+      "file": "28_Customer_Chats/chat_screenshot_CL-26-0001886.png",
+      "method": "visual review of the chat screenshot; sender and timestamps read from bubbles",
+      "units": [
+        {"locator": "customer message sent 8:05 AM on 16/12/2026", "text": "Customer: my Nexon was hit from behind by a tempo last night at around 11:40 pm near Baner, Pune. Rear bumper and tail lamp are damaged. Claim CL-26-0001886."},
+        {"locator": "customer message sent 8:14 AM on 16/12/2026", "text": "Customer: the garage says the estimate is about 40,000. Can it be done on photos?"}
+      ],
+      "facts": {"claim_no": "CL-26-0001886", "loss_time": "11:40 pm", "loss_clock": "23:40", "message_sent": "2026-12-16 08:05"}
+    },
+    "e38669cb5ace26690bd647305365c9c811225c11145eecb202486c3e4c1b0581": {
+      "file": "27_Fax_Inbox/fax_2026-12-11_0937.pdf",
+      "method": "visual review: header legible, body illegible (line noise)",
+      "unreadable": true,
+      "units": [
+        {"locator": "fax header", "text": "Fax 11/12/2026 09:37 from Surveyor Desk Pune to LaneSure Claims Desk, page 1 of 1, regarding CL-26-0001255. The body of the fax is illegible."}
+      ],
+      "facts": {"claim_no": "CL-26-0001255", "date": "2026-12-11"}
+    }
+  },
+  "endorsements": [
+    {"no": "E-03", "amends": "4.9", "change": "Survey assignment within one working day in Metro Cities", "effective": "2026-06-01", "status": "approved"},
+    {"no": "E-05", "amends": "7.3", "change": "Towing outside a Metro City raised to ₹2,000", "effective": "2026-07-01", "status": "withdrawn", "withdrawn": "2026-07-20"},
+    {"no": "E-06", "amends": "Annexure A", "change": "Loan NOC added", "effective": "2026-08-01", "status": "approved"},
+    {"no": "E-07", "amends": "7.3", "change": "Towing outside a Metro City: the limit is ₹2,500 per claim. The Metro City limit is unchanged.", "effective": "2026-11-01", "status": "approved"},
+    {"no": "E-08", "amends": "9.4", "change": "Aadhaar masking extended to scanned documents", "effective": "2026-11-15", "status": "approved"},
+    {"no": "E-09", "amends": "7.3", "change": "Towing within a Metro City raised to ₹4,000 per claim", "effective": "2027-01-01", "status": "proposed"}
+  ]
+}
