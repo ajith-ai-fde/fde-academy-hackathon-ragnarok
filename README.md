@@ -85,7 +85,7 @@ Railway is the primary host: one service built from the kit's `Dockerfile`, one 
 
 | Test | Kit starter (LLM_MOCK) | LaneSure, local mode | LaneSure, LLM mode (live) |
 |---|---|---|---|
-| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | 0 of 110 | 110 of 110 | **110 of 110** (live URL, `MODEL_MODE=llm`, 19 Dec 2026 02:11 IST) |
+| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | 0 of 110 | 110 of 110 | **110 of 110** (live URL, `MODEL_MODE=llm`, 19 Dec 2026 02:29 IST) |
 | Own regression questions in `eval/` (47 scored turns, tuned on) | 0 of 47 | 47 of 47 | 47 of 47 |
 | Fresh Hinglish follow-up set, never tuned on (6 turns) | – | 8 of 8 pts (0 of 8 before the fix) | **8 of 8 pts** (5 of 8 before) |
 | Earlier held-out sets (paraphrases, Hinglish, multi-turn; 73 turns, now seen) | – | all at maximum | all at maximum |

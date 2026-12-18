@@ -6,7 +6,7 @@ A claims-desk chatbot for a fictional motor insurer. A language model holds the 
 |---|---|
 | Live service | https://lanesure-production.up.railway.app (web app) · `POST /ask` (kit contract) · `/docs` · `/readyz` |
 | Repository | https://github.com/ajith-ai-fde/ragnarok-hackathon (main) |
-| Live result | Official scenarios **110 of 110** on the live URL in LLM mode ([SCORECARD.md](../SCORECARD.md)) |
+| Live result | Official scenarios **110 of 110** on the live URL in LLM mode (deployment b7af5e19, 02:29 IST, median 1,181 ms; 47 of 54 answers written by the model) ([SCORECARD.md](../SCORECARD.md)) |
 | Evaluation | All nine suites at maximum in both modes, deploy gate PASS ([EVALUATION.md](../EVALUATION.md)) |
 | Service owner | Ajith Kumar (Railway project `lanesure`, service `lanesure`, environment `production`) |
 | Keep live until | 11:00 IST, 19 December 2026 |
@@ -82,12 +82,12 @@ curl -s $B/ask -H 'content-type: application/json' -d '{"question":"Claim CL-26-
 
 **Health:** `/readyz` reports the index, the state store, the model mode, the chain and today's calls, tokens, spend and fallbacks. Logs are one JSON line per event, with request ID, route, mode, model, fallback reason, timings and tokens. They never hold question text, answers or PII.
 
-**Spend to date:** $0.168 of the $2 the owner approved for testing and evals (seven eval runs and three live scorer runs). Live answers cost about $0.0001 each.
+**Spend to date:** about $0.18 of the $2 the owner approved for testing and evals (seven eval runs and three live scorer runs). Live answers cost about $0.0001 each.
 
 **Rollback:**
 
 1. Set `MODEL_MODE=local` (instant).
-2. Or redeploy an earlier deployment: `railway deployment list --service lanesure` (bf6185af is LLM mode as verified at 02:12; d44a1c61 is the pre-LLM build).
+2. Or redeploy an earlier commit: `git checkout 5919f6e` (the previous LLM build, live 110/110 at 02:12), then run the deploy command below. Railway marks superseded deployments REMOVED, so redeploying from git is the reliable path.
 
 **Deploy:** `python scripts/stage.py --out .build/service --require-ui && python scripts/secret_scan.py --history --extra .build/service && railway up .build/service --path-as-root --service lanesure --ci`, then the live scorer and `pytest tests/test_deployed.py --base-url $B`.
 

@@ -1,6 +1,6 @@
 # Deployment state
 
-Current Phase: 09-HANDOFF
+Current Phase: COMPLETED
 
 2026-12-18 · Planning only.
 - 01-DISCOVERY → 02-RECON · Brief and interfaces captured in DISCOVERY.md.
@@ -26,3 +26,4 @@ Current Phase: 09-HANDOFF
 - 07-MVP · 02:16 IST 19 Dec · LLM_SESSION_PER_MIN=60 live (bf6185af, owner approved). Live 110/110 with every non-refusal answer from the model. Next: 08-VERIFY → 09-HANDOFF; owner: video and voice rehearsal.
 - 07-MVP → 08-VERIFY · 02:25 IST 19 Dec · Spec gate exit 0. Live smoke 4/4 PASS. Simulation checks pass (accuracy 15, replay/dedup, 15 rate-limit and breaker tests). LLM run 7 gate PASS. Requirement matrix in VERIFICATION.md: REQ-01–08, 10–12 PASS (REQ-10 with the paid-model deviation the owner approved), REQ-09 voice NOT VERIFIED on a real device.
 - 08-VERIFY → 09-HANDOFF · 02:26 IST · Next: docs/HANDOFF.md. Run-7 code (Hinglish Yes/No and reply language) is committed but awaits owner approval to deploy.
+- 09-HANDOFF → COMPLETED · 02:30 IST 19 Dec · docs/HANDOFF.md written. Run-7 code deployed (b7af5e19, owner-approved). Live 110/110 in LLM mode, deployed tests 4/4, SSE Hinglish rewrite accepted. Owner actions: seal OPENROUTER_API_KEY in the dashboard, real-browser voice rehearsal, video, rotate the key after 11:00 IST.

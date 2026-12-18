@@ -201,3 +201,11 @@ Step 2 simulation and safety checks (adapted to this system):
 | REQ-12 LLM chatbot over typed tools without losing accuracy or safety | Run 7: official 110/110 and all suites at maximum in LLM mode, gate PASS. 164/210 answers written by the model. 12 typed tools, each tested. Live 110/110 in LLM mode. | [PASS] |
 
 Known gaps, not hidden: REQ-09 voice is not verified on a real device. The evaluation sets are small (210 turns); only held-out 5 and red-team 2 are fully unseen. The OpenRouter key was pasted in chat and must be rotated after 11:00. It must also be sealed in the Railway dashboard (the owner reports it is set).
+
+**4.9 Final deploy of run-7 code (02:27–02:29 IST, owner-approved)**
+
+- Pushed 5919f6e..6f526ff. `secret_scan.py --history --extra .build/service` → `RESULT: PASS`. Staged 168 files, index 00e201e63a5c. Deployment b7af5e19 SUCCESS.
+- `/readyz` → `ready`, `model_mode llm`, `llm.enabled true`. `pytest tests/test_deployed.py --base-url $B` → 4 passed.
+- Live SSE as guest, "Nil Dep tyre ka depreciation hata deta hai kya?" → answer event: "Nahi. Nil Dep tyres, tubes aur batteries ko cover nahi karta: … 50% depreciation lagta hai (add-on clause N2)." with value `no`. The model's Hinglish rewrite is now accepted. In 4.8 the engine template was shown instead.
+- Live official scorer: **110 of 110** (L1 7/7, L2 28/28, L3 51/51, L4 24/24), median 1,181 ms. Routes from the live logs for the 54 asks: 47 narrated by the model, 5 deterministic refusals, 1 rewrite rejected for planted text, 1 restricted evidence.
+- Live counter today: 236 calls, 140,434 tokens, $0.0251 (cap $0.50/day).
