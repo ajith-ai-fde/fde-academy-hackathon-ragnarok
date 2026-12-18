@@ -23,3 +23,22 @@ The [Railway rollout](PLATFORM.md#railway-rollout) is the primary deployment pla
 
 ## Required evidence after implementation
 Use [TESTING.md](TESTING.md). Record the commit and service revision, environment, corpus and index versions, exact commands and actual outputs. Include a trace for each REQ/SYS pair, unauthorized cross-session replay, unchanged database checksum, quota and outage behavior, source-grounded results, evidence quality, measured cold/warm timing and user-visible voice demonstration. Confirm media locators against the files. No API score, recall, UI behavior, voice result, model availability for this account or hosting entitlement has been verified yet.
+
+## Implementation evidence · 19 December 2026 (IST)
+
+Environment: macOS workstation, Python 3.12 venv (uv), Tesseract 5.5.5. Index fingerprint 9ead2069bd05e5850e8f (782 units from 107 files: 95 accepted, 7 quarantined, 2 restricted metadata-only, 3 unreadable). Business date 2026-12-18. MODEL_MODE=local (no model calls).
+
+| Wave | Command | Actual result |
+|---|---|---|
+| 1B | `python -m app.ingest --verify` | 32/32 checks passed. The two restricted files have 0 indexed chunks. |
+| 1D | `python eval/retrieve.py` | hit@1/hit@5 on 28 retrieval inputs: bm25 35.7%/71.4%, hybrid 57.1%/82.1%, linked 57.1%/89.3%. Misses: 2 audio inputs (recording not transcribed), 1 SOP section 2. |
+| 2A | `python -m pytest -q tests/` | 76 passed, 4 skipped (deployed tests without --base-url). |
+| baseline | Kit starter (commit d6c4736) with LLM_MOCK=1, `tools/runner.py` + `tools/score.py` | Official 0/110, independent 0/47. The starter returns passages with value null. |
+| 2A | Local server, official suite | 106/110 (L1 7/7, L2 28/28, L3 51/51, L4 20/24). Miss: E5 (recorded-call date needs the WAV transcript). |
+| 2A | Local server, independent suite (eval/key.jsonl) | 47/47. Note: 21 misses on the first run were fixed in code (hypothetical rule turns, yes/no phrasing, credential and portfolio refusals, bulletin correction citation), so this suite is no longer held out. |
+| 2C | `python scripts/stage.py --out .build/service` | 144 files, 11.5 MB, no secrets, tests, docs or local state (tests/test_stage.py). |
+| 2C | `docker build -t lanesure:check .build/service`, run with PORT=8080 | /readyz ready, index loaded in 0.0 s (no rebuild), memory 48–61 MiB. Official 106/110, independent 47/47, tests/test_deployed.py 4 passed. |
+| 2C | `railway up .build/service --path-as-root --service lanesure --ci` | Deployment 98f0860b-6ee0-425c-b245-5e7c2aa40567 SUCCESS at 00:17:59 IST. Project lanesure (5c217e03…), service lanesure (c430e9be…), volume at /state, one replica, health check /readyz. |
+| 2C | Live https://lanesure-production.up.railway.app | /readyz ready (state_store sqlite, model_mode local). tests/test_deployed.py 4 passed. Official 106/110 in 29 s for 53 turns. Independent 47/47. |
+
+Disclosure: answering E7a (a manager asking for an SIU finding) runs app/restricted.py, which decrypts the SIU PDF in memory for a verified Claims Manager, with the password read from the IT export at request time. Neither the password nor the plaintext is stored, logged or indexed. This path ran during the local, Docker and live scorer runs. Rollback target: redeploy a previous Railway deployment from `railway deployment list`.

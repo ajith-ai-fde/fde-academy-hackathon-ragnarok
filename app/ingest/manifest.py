@@ -357,7 +357,7 @@ def build(out_dir: Path | None = None, verbose: bool = False) -> dict:
     rv = media.reviewed()
     index = {
         "fingerprint": _fingerprint(hashes, db_sha), "built_at": datetime.now().isoformat(timespec="seconds"),
-        "parser_revision": PARSER_REVISION, "data_dir": str(config.data_dir()), "db_sha256": db_sha,
+        "parser_revision": PARSER_REVISION, "data_dir": config.data_dir().name, "db_sha256": db_sha,
         "files": files, "chunks": chunks, "garage_events": _garage_events(chunks),
         "garage_register": _garage_register(root), "endorsements": rv.get("endorsements", []),
         "delegations": [dict(e["delegation"], source=e["file"].split("/")[-1], sha256=sha)

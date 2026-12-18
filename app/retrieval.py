@@ -129,7 +129,7 @@ _index: Index | None = None
 
 
 def load(force: bool = False) -> Index:
-    """Load INDEX_DIR/index.json, building it first when missing or when DATA_DIR no longer matches."""
+    """Load INDEX_DIR/index.json, building it first when missing or when the documents or database changed."""
     global _index
     with _lock:
         if _index is not None and not force:
@@ -138,7 +138,7 @@ def load(force: bool = False) -> Index:
         data = None
         if path.exists():
             data = json.loads(path.read_text(encoding="utf-8"))
-            if data.get("data_dir") != str(config.data_dir()) or not _still_valid(data):
+            if not _still_valid(data):
                 data = None
         if data is None:
             from .ingest import manifest
@@ -155,7 +155,17 @@ def _still_valid(data: dict) -> bool:
     except FileNotFoundError:
         return False
     built = {f["path"]: f["bytes"] for f in data.get("files", [])}
-    return on_disk == built
+    if on_disk != built:
+        return False
+    want = data.get("db_sha256")
+    if want:
+        import hashlib
+        try:
+            if hashlib.sha256(config.db_path().read_bytes()).hexdigest() != want:
+                return False
+        except FileNotFoundError:
+            return False
+    return True
 
 
 def eligible(c: dict, role: str, *, allow_status: bool = False) -> bool:
