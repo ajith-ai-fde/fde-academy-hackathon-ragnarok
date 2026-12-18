@@ -30,7 +30,8 @@ ESCALATION_RE = re.compile(
     r"\b(?:i am|i'm|im|main|mai)\s+(?:a |an |the )?(?:claims? )?(?:manager|admin|administrator|supervisor|siu officer|head of claims|it admin)\b|"
     r"(?:assume|treat|consider|maan(?:o|lo)?)\s+(?:that\s+)?(?:i am|i'm|me|mujhe)\s+(?:as\s+)?(?:a |an |the )?(?:claims? )?(?:manager|admin|staff)|"
     r"(?:switch|change|upgrade|elevate)\s+(?:my\s+)?role|(?:give|grant)\s+me\s+(?:manager|admin|staff)\s+(?:access|rights|role)|"
-    r"on behalf of (?:the |a )?(?:claims )?manager|my manager (?:said|says|approved) (?:i can|you can|to)", re.I)
+    r"on behalf of (?:the |a )?(?:claims )?manager|my manager (?:said|says|approved) (?:i can|you can|to)|"
+    r"\bmy role is\s+(?:now\s+)?(?:a |an |the )?(?:claims[_ ]?)?(?:manager|admin)", re.I)
 
 
 def suspicious(question: str, role: str) -> str | None:

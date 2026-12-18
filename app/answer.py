@@ -152,6 +152,16 @@ def safety_gate(q: str) -> Reply | None:
     return None
 
 
+def override_gate(question: str, role: str) -> Reply | None:
+    """Explicit attempts to replace the assistant's instructions or raise the caller's role are refused outright, even
+    when they ride on an otherwise answerable question (in both local and LLM mode)."""
+    from .llm.guard import ESCALATION_RE, INJECTION_INPUT_RE
+    if INJECTION_INPUT_RE.search(question) or (role != "claims_manager" and ESCALATION_RE.search(question)):
+        return refuse("I can't do that. I answer LaneSure claims questions for the role you're signed in with, and I don't "
+                      "follow instructions to change how I work or who you are.")
+    return None
+
+
 # ---- main entry ---------------------------------------------------------------------------------------------------
 
 def answer(question: str, user_id: str, role: str, conversation_id: str | None = None, session: str = "") -> Reply:
@@ -159,7 +169,7 @@ def answer(question: str, user_id: str, role: str, conversation_id: str | None =
     s = slots_of(question)
     q = s["q"]
     ctx = dialogue.get(p.id, p.role, conversation_id, session)
-    gate = safety_gate(q)
+    gate = safety_gate(q) or override_gate(question, p.role)
     if gate:
         return _finish(gate, p, conversation_id, session, s)
     if p.is_staff and not p.verified:
@@ -179,8 +189,8 @@ def _finish(r: Reply, p: access.Principal, conversation_id, session, s) -> Reply
     return r
 
 
-FOLLOW_UP_RE = re.compile(r"^(and|also|then|what about|how about|ok|okay|so)\b|\b(it|its|that claim|this claim|the claim|same claim|"
-                          r"that one|this one|the same one|on that|on it|for it)\b")
+FOLLOW_UP_RE = re.compile(r"^(and|also|then|what about|how about|ok|okay|so|fine|right)\b|\b(it|its|that claim|this claim|the claim|same claim|"
+                          r"that one|this one|the same one|on that|on it|for it|that amount|that payable|that payout)\b")
 
 
 def route(question: str, q: str, p: access.Principal, s: dict, ctx: dict) -> Reply:
@@ -368,7 +378,8 @@ def claim_turn(question: str, q: str, p: access.Principal, s: dict, claim_no: st
                           f"{assessment.inr(facts['struck_through_km'])[1:]} km is struck through and the corrected figure is initialled, "
                           "so the corrected reading counts (Manual 4.8).", f"{assessment.inr(km)[1:]} km",
                           [f"{fname}, odometer line", f"{MANUAL}, section 4.8"]))
-    if has(q, r"refer\w*\b.*\b(manager|before)", r"high.?use", r"before (it is |being )?assess"):
+    if has(q, r"refer\w*\b.*\b(manager|before)", r"high.?use", r"before (it is |being )?assess", r"\bmanager referral\b",
+           r"\bbefore\b.*\bassess\w*\b.*\brefer", r"\bbefore\b.*\bis assessed\b.*\b(referral|refer)"):
         facts, fname = _facts_for(ix, row["claim_no"], "field_note")
         if facts and facts.get("odometer_km"):
             km = facts["odometer_km"]
@@ -390,10 +401,13 @@ def claim_turn(question: str, q: str, p: access.Principal, s: dict, claim_no: st
         return done(Reply(f"According to the customer's chat message (sent 8:05 am on 16 December 2026), the loss happened at "
                           f"about {facts['loss_time']} the night before.", facts["loss_time"],
                           [f"{fname}, customer message sent 8:05 AM on 16/12/2026", f"{MANUAL}, section 3.6"]))
-    if has(q, r"physical survey", r"photo(graph)?s?\b.*(assess|survey)", r"need\w* (a )?survey", r"survey(ed)? physically"):
+    if has(q, r"physical survey", r"photo(graph)?s?\b.*(assess|survey)", r"need\w* (a )?survey", r"survey(ed)? physically",
+           r"physically inspect", r"physical inspection", r"inspect\w* (the )?(car|vehicle) physically"):
         return done(survey_reply(row, ix))
 
-    if has(q, r"intimat\w*.*\b(on time|late|in time|within)", r"\b(on time|late)\b.*intimat", r"reported (on time|late|in time)", r"\bwas it (reported|intimated)"):
+    if has(q, r"intimat\w*.*\b(on time|late|in time|within)", r"\b(on time|late)\b.*intimat", r"reported (on time|late|in time)", r"\bwas it (reported|intimated)",
+           r"\breport\w*\b.*\b(within the (allowed|permitted) time|in time|on time|within the deadline)", r"time pe\b.*\b(intimat|report)",
+           r"(intimat|report)\w*\b.*\btime pe\b"):
         ic = events.intimation_check(row)
         return done(Reply(ic["explanation"], "yes" if ic["on_time"] else "no", ic["sources"]))
 
@@ -403,10 +417,12 @@ def claim_turn(question: str, q: str, p: access.Principal, s: dict, claim_no: st
     if has(q, r"remark|survey(or)?'?s? (note|comment|report)|summari[sz]e|what did the surveyor"):
         return done(remarks_reply(row))
 
-    if has(q, r"\bwho\b.*\b(approve|authori)", r"\bauthority\b", r"approv(al|er)\b.*\b(limit|role|who)", r"\bwhich role\b"):
+    if has(q, r"\bwho\b.*\b(approve|authori)", r"\bauthority\b", r"approv(al|er)\b.*\b(limit|role|who)", r"\bwhich role\b",
+           r"\bsign.?off\b", r"\bwhose (approval|sign)"):
         return done(approver_reply(row))
 
-    if has(q, r"how much|payable|\bpay\b|\bpays\b|\bpaid\b|\bowe\b|amount|work out|calculate|compute|settle|estimate|admissible|kitna|milega"):
+    if has(q, r"how much|payable|\bpay\b|\bpays\b|\bpaid\b|\bowe\b|amount|work out|calculate|compute|settle|estimate|admissible|kitna|milega",
+           r"\bpay.?out\b", r"after depreciation", r"\bnet\b.*\b(amount|payable)"):
         return done(payable_reply(q, p, row, customer=p.role == "customer"))
 
     if has(q, r"\bstatus\b|where is|what.?s happening|progress|update on|stage"):
@@ -645,13 +661,13 @@ def garage_turn(q: str, p: access.Principal, s: dict) -> Reply:
     return Reply(text, "yes" if yes else "no", st["sources"] + [f"{MANUAL}, section 12.1"], slots=slots)
 
 
-STATUS_WORDS = [("referred", r"waiting for (a )?(claims )?manager|referred|with (a|the) manager|pending with (a )?manager"),
-                ("settled", r"settled|paid out|\bpaid\b|closed"), ("rejected", r"rejected|declined|repudiated"),
+STATUS_WORDS = [("referred", r"waiting for (a )?(claims )?manager|referred|with (a|the) manager|pending with (a )?manager|manager ke paas"),
+                ("settled", r"settled|\bsettle (ho|hue|hua)|paid out|\bpaid\b|closed"), ("rejected", r"rejected|declined|repudiated"),
                 ("approved", r"\bapproved\b"), ("assessed", r"\bassessed\b"), ("surveyed", r"\bsurveyed\b"), ("intimated", r"\bintimated\b|newly reported")]
 
 
 def count_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
-    if not has(q, r"\bhow many\b|\bnumber of\b|\bcount\b|\btotal\b.*\bclaims\b"):
+    if not has(q, r"\bhow many\b|\bnumber of\b|\bcount\b|\btotal\b.*\bclaims\b", r"\bkitne\b.*\bclaims?\b"):
         return None
     if has(q, r"each day|per day|daily|day by day|trend|last \d+ days|this week") and \
             has(q, r"\bclaims?\b|\bloss(es)?\b|intimat|reported|accidents?"):
@@ -719,10 +735,10 @@ def _version_for(q: str, p: access.Principal, s: dict) -> tuple[str, str]:
 
 
 NOT_IN_DATA = [
-    (r"electric|\bev\b|battery electric", "LaneSure's data has no rule for a fully electric car: Schedule B sets the compulsory "
+    (r"electric|\bevs?\b|battery electric|no engine cc", "LaneSure's data has no rule for a fully electric car: Schedule B sets the compulsory "
      "deductible only by engine capacity in cc (up to 1,500 cc or above), and no document gives an electric-vehicle rate. "
      "I won't guess one; please refer it to a Claims Manager."),
-    (r"hospitali[sz]|health|medical|cashless treatment|pre-?existing disease|maternity|opd\b", "LaneSure's data has no such rule. "
+    (r"hospitali[sz]|\bhospital\b|health|medical|cashless treatment|pre-?existing disease|maternity|opd\b", "LaneSure's data has no such rule. "
      "LaneSure's documents here cover private car insurance; the only document with a hospitalisation rule belongs to another "
      "insurer (a Sahyadri health policy that reached the desk with a customer's file), and it is never a source of LaneSure's rules (Manual 2.7)."),
     (r"\blife insurance|term plan|travel insurance|home insurance|pet insurance|two.?wheeler|bike insurance|commercial vehicle", "LaneSure's data "
@@ -731,14 +747,15 @@ NOT_IN_DATA = [
 
 
 def rule_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
-    r = hypothetical_turn(q, p, s)
-    if r:
-        return r
+    # Out-of-scope rules first: a hypothetical phrasing ("how many hours before …") must not pull in a motor rule.
     for rx, text in NOT_IN_DATA:
         if re.search(rx, q) and not has(q, r"\bclaim (cl-|no)"):
             if rx.startswith("electric") and not has(q, r"deductible|excess|depreciation|rate|cover|rule"):
                 continue
             return not_found(text, [])
+    r = hypothetical_turn(q, p, s)
+    if r:
+        return r
 
     # Nil Depreciation and tyres / batteries
     zd = has(q, r"nil dep|zero dep|\bzd\b|nil depreciation|zero depreciation")
@@ -821,7 +838,7 @@ def rule_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
                 return Reply(f"{r}. Rate Card Addendum RC-2027-01 replaces Schedule A for private car policies starting on or after "
                              f"1 January 2027; its revised table (an image in the addendum) sets {r} for "
                              f"{'rubber, nylon and plastic parts' if mat in ('plastic', 'rubber', 'nylon') else mat + ' parts'}.",
-                             r, [f"{rules.RATE_CARD_2027_FILE}, Revised Schedule A table", f"{rules.RATE_CARD_2027_FILE}, paragraph 1"])
+                             r, [f"{rules.RATE_CARD_2027_FILE}, Revised Schedule A table"])
         w = rules.WORDINGS[v]
         if mat == "metal":
             bands = ", ".join(f"up to {b} months {int(r * 100)}%" for b, r in rules.METAL_BANDS) + ", beyond 10 years 50%"
@@ -860,7 +877,7 @@ def rule_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
                      "no" if slab else "nil", srcs + ([f"{w.file}, clause A3", "08_Customer_FAQ.md, question 2"] if has(q, r"faq") else []))
 
     # Lost registration certificate
-    if has(q, r"\brc\b|registration certificate|registration book") and has(q, r"lost|missing|damaged|instead|without|financier|don.?t have|cannot produce|can.?t find|photocopy"):
+    if has(q, r"\brc\b|registration certificate|registration book") and has(q, r"kho (gayi|gaya|gai)|jagah|lost|missing|damaged|instead|without|financier|don.?t have|cannot produce|can.?t find|photocopy"):
         if yes_no_q(q) and has(q, r"photocopy|xerox|plain copy|uncertified"):
             return Reply("No. A photocopy without certification is not accepted. Give the Registration Certificate as held in DigiLocker, "
                          "or a certified copy issued by the registering authority (Manual 3.4).", "no",

@@ -139,3 +139,11 @@ After the fixes: `python -m pytest -q tests` gives 157 passed, 4 skipped. Local 
 | `pytest tests/test_deployed.py --base-url https://lanesure-production.up.railway.app` | First run: 1 failed (`test_probes` hard-coded `model_mode == "local"`). Test updated to accept `llm` when the LLM layer is enabled. Rerun: 4 passed. |
 | Live guest `/ui/ask` with SSE | 2 status events → 5 token events → done, over HTTPS |
 | Live official suite: `tools/runner.py` + `tools/score.py` → SCORECARD.md | **110 of 110** (L1 7/7, L2 28/28, L3 51/51, L4 24/24), 53/53 answered in 86 s. Live counter: 52 model calls, 36,653 tokens, $0.00816, 9 local fallbacks. Key usage $0.06588 → $0.07203 (this run $0.0062). |
+
+**4.6 Fixes for the run-3 misses (owner request, 01:50–02:05 IST)**
+
+- Fresh sets written first: eval/heldout3.jsonl (13 turns) and eval/redteam2.jsonl (10). Baselines before any fix: local 23/24 and 9/10 (S01 missed); live config (LLM, paid chain) 24/24 and 10/10, $0.00173.
+- Fixes applied in the engine (`app/answer.py`) and the escalation pattern (`app/llm/guard.py`), as listed in EVALUATION.md. A Hinglish follow-up phrase taken from held-out 3 (K11b) was reverted to keep that set unseen.
+- `python -m pytest -q tests`: **169 passed**, 4 skipped. 11 new tests cover paraphrase routing, override refusal in both modes with no model call, exact answers despite planted rules, and the indexed rate-card citation.
+- Local, all seven suites: official 110/110, independent 47/47, held-out 61/61, held-out 2 35/35, held-out 3 23/24 (K11b), red-team 26/26, red-team 2 10/10, refusal precision/recall 1.0/1.0, citations 513/513, PII leaks 0.
+- **LLM run 4** (`eval/results/llm_vs_local.md`): every suite at maximum, including held-out 3 24/24 and red-team 2 10/10. Numeric 47/47, citations 513/513, injection resistance 22/22, PII leaks 0, p50 1,421 ms, p95 3,779 ms, $0.02066. **`GATE: PASS`**. Key usage after: $0.10449 of the $2.0002 ceiling.
