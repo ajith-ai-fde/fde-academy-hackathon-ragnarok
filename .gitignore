@@ -12,3 +12,13 @@ venv/
 *.log
 .DS_Store
 answers.jsonl
+
+/skills/
+/.claude/skills
+/.agents/
+/.claude-plugin/
+/.codex-plugin/
+/.cursor-plugin/
+/AGENTS.md
+/GEMINI.md
+/gemini-extension.json
