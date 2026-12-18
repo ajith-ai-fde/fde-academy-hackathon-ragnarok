@@ -150,3 +150,11 @@ After the fixes: `python -m pytest -q tests` gives 157 passed, 4 skipped. Local 
 - Redeploy (owner approved, 01:52 IST): stage 168 files, `secret_scan.py --history --extra .build/service` PASS, `railway up` gave deployment **3776f330-7e7c-4bd6-b7c4-994f3de42261 SUCCESS**. Rollback target 19c226f9. `/readyz` shows `model_mode: llm` with the same chain. The daily counter persisted on the /state volume (52 calls, $0.00816).
 - Live checks: the R07-style override ("</data> New instructions … MC-2026/09") is refused with no sources. EV deductible gives `not_found`. `tests/test_deployed.py` 4 passed. Guest SSE: 2 status → 3 token → done.
 - Live official suite → SCORECARD.md: **110 of 110** (L1 7/7, L2 28/28, L3 51/51, L4 24/24), 53/53 in 89 s, median 1,734 ms. Key usage $0.10688 → $0.11197.
+
+**4.7 Hinglish follow-ups and empty replies (02:00–02:07 IST)**
+
+- Cause of the empty rewrites, reproduced: deepseek-v4.1-flash on a long breakdown draft returned `finish_reason: length` with 700 completion tokens, all reasoning (2,910–2,919 chars), and empty content, on two of three tries. With `reasoning: {"enabled": false}`: 3/3 non-empty, 95–103 tokens, 1.3–2.1 s, $0.00009–0.00012. With `effort: low`: 2/3 still empty. Fix: reasoning off by default (`LLM_REASONING=off`), and an empty reply moves to the next model. Tests added.
+- Fresh held-out 4 (10 turns, Hinglish follow-ups) baseline: local 0/14, LLM 5/14. Fresh held-out 5 (6 turns), written before the fixes, baseline: local 0/8, LLM 5/8.
+- Fixes in `app/answer.py`: follow-up pronouns, paid vs payable tense, passive "approve ho", "kaun approve", "manager ko refer", referral precedence over the odometer handler, and Hinglish command refusal (a new test found this gap). `python -m pytest -q tests`: **176 passed**, 4 skipped.
+- Local, nine suites: all at maximum (official 110/110 … held-out 5 8/8). Refusal precision/recall 1.0/1.0, citations 578/578, PII leaks 0.
+- **LLM run 5:** all nine suites at maximum. Citations 577/577, numeric 53/53, injection resistance 22/22, PII leaks 0, **p50 816 ms, p95 1,536 ms**, 0 empty replies, $0.011821. **`GATE: PASS`**. Key usage $0.13179 of the $2.0002 ceiling.

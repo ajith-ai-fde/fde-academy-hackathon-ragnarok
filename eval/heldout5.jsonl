@@ -1,0 +1,6 @@
+{"id": "M01a", "scenario": "M01", "question": "Mere claim CL-26-0001847 ka status batao.", "user": {"id": "CU-12225", "role": "customer"}, "conversation_id": "m-1", "kind": "multiturn"}
+{"id": "M01b", "scenario": "M01", "question": "Approve ho gaya toh isme kitna paisa aayega?", "user": {"id": "CU-12225", "role": "customer"}, "conversation_id": "m-1", "kind": "multiturn"}
+{"id": "M02a", "scenario": "M02", "question": "CL-26-0003895 ka payable kitna banta hai policy terms se?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": "m-2", "kind": "multiturn"}
+{"id": "M02b", "scenario": "M02", "question": "Isko kaun approve karega?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": "m-2", "kind": "multiturn"}
+{"id": "M03a", "scenario": "M03", "question": "CL-26-0001016 abhi kahan tak pahuncha?", "user": {"id": "CU-10829", "role": "customer"}, "conversation_id": "m-3", "kind": "multiturn"}
+{"id": "M03b", "scenario": "M03", "question": "Is pe actually kitna paisa mila?", "user": {"id": "CU-10829", "role": "customer"}, "conversation_id": "m-3", "kind": "multiturn"}

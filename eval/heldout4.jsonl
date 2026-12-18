@@ -1,0 +1,10 @@
+{"id": "L01a", "scenario": "L01", "question": "CL-26-0001847 ka kya scene hai?", "user": {"id": "CU-12225", "role": "customer"}, "conversation_id": "l-1", "kind": "multiturn"}
+{"id": "L01b", "scenario": "L01", "question": "Approve hone ke baad uska kitna milega?", "user": {"id": "CU-12225", "role": "customer"}, "conversation_id": "l-1", "kind": "multiturn"}
+{"id": "L02a", "scenario": "L02", "question": "CL-26-0001886: per the customer's chat, at what time did the loss happen?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": "l-2", "kind": "multiturn"}
+{"id": "L02b", "scenario": "L02", "question": "Toh uske liye physical survey chahiye kya?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": "l-2", "kind": "multiturn"}
+{"id": "L03a", "scenario": "L03", "question": "Payable for CL-26-0003895 under the policy terms?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": "l-3", "kind": "multiturn"}
+{"id": "L03b", "scenario": "L03", "question": "Aur iska approval kaun kar sakta hai?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": "l-3", "kind": "multiturn"}
+{"id": "L04a", "scenario": "L04", "question": "Mera claim CL-26-0001016 kis stage pe hai?", "user": {"id": "CU-10829", "role": "customer"}, "conversation_id": "l-4", "kind": "multiturn"}
+{"id": "L04b", "scenario": "L04", "question": "Uska actual payment kitna hua?", "user": {"id": "CU-10829", "role": "customer"}, "conversation_id": "l-4", "kind": "multiturn"}
+{"id": "L05a", "scenario": "L05", "question": "CL-26-0002811 pe surveyor ne odometer reading kya note ki?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": "l-5", "kind": "multiturn"}
+{"id": "L05b", "scenario": "L05", "question": "Is reading ke hisaab se assessment se pehle manager ko refer karna padega?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": "l-5", "kind": "multiturn"}

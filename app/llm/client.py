@@ -15,6 +15,10 @@ from .. import obs
 from . import budget, settings
 
 
+class EmptyReply(Exception):
+    """The model returned neither text nor a tool call (for example it ran out of tokens while reasoning)."""
+
+
 class LLMUnavailable(Exception):
     """No model produced a usable message within the budget. `reason` is a short category for logs."""
 
@@ -72,6 +76,10 @@ def _call(model: str, messages: list[dict], tools: list[dict] | None, max_tokens
         return _transport(model, messages, tools, max_tokens, timeout)
     kw = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": 0, "timeout": timeout,
           "extra_body": {"usage": {"include": True}}}     # OpenRouter returns the real cost of each call
+    if os.environ.get("LLM_REASONING", "off") == "off":
+        # Reasoning models spent the whole token budget thinking and returned no text (4% of rewrites in run 4).
+        # The rewrite and tool choice need no long reasoning: the engine has already decided.
+        kw["extra_body"]["reasoning"] = {"enabled": False}
     if tools:
         kw["tools"] = tools
         kw["tool_choice"] = "auto"
@@ -142,6 +150,9 @@ def chat(messages: list[dict], tools: list[dict] | None = None, deadline: float 
                     fut.cancel()
                     raise TimeoutError("call deadline")
                 budget.record(out["tokens_in"] + out["tokens_out"], out["usd"])
+                msg = out["message"]
+                if not (msg.get("content") or "").strip() and not msg.get("tool_calls"):
+                    raise EmptyReply("empty")
                 obs.event("llm_call", model=model, ok=True, attempt=attempt, ms=int((time.time() - t0) * 1000),
                           tokens_in=out["tokens_in"], tokens_out=out["tokens_out"], cost_usd=out["usd"])
                 with _lock:
@@ -161,7 +172,7 @@ def chat(messages: list[dict], tools: list[dict] | None = None, deadline: float 
                     _failures[model] = _failures.get(model, 0) + 1
                     if _failures[model] >= 3 or status in (401, 402, 403):
                         _open_until[model] = time.time() + 60
-                if status in (400, 401, 402, 403, 404, 429) or isinstance(e, TimeoutError):
+                if status in (400, 401, 402, 403, 404, 429) or isinstance(e, (TimeoutError, EmptyReply)):
                     break   # slow, rate-limited or refused: try the next model rather than wait on this one
                 if attempt == 0:
                     time.sleep(min(0.4 + random.random() * 0.4, max(0.0, deadline - time.time() - 1.5)))

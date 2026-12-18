@@ -277,7 +277,8 @@ def test_failed_check_falls_back_to_identical_template(bad, monkeypatch):
     monkeypatch.setenv("MODEL_MODE", "llm")
     use(Fake(say(bad)))
     r = respond(AUTH_Q, *EXEC)
-    assert r.meta["mode"] == "local" and r.meta["fallback"].startswith("check_")
+    # An empty reply is a provider failure (next model, then local); a bad reply fails an output check.
+    assert r.meta["mode"] == "local" and (r.meta["fallback"].startswith("check_") or (bad == "" and r.meta["fallback"] == "chain_exhausted"))
     assert r.public() == local.public()
 
 
@@ -502,3 +503,53 @@ def test_rate_card_citation_is_an_indexed_unit(monkeypatch):
     monkeypatch.setenv("MODEL_MODE", "local")
     r = respond("A policy starts 1 January 2027. What depreciation rate applies to replacement fibreglass components?", *EXEC)
     assert r.sources == ["20_Rate_Card_Addendum_RC-2027-01.pdf, Revised Schedule A table"]
+
+
+def test_empty_reply_moves_to_next_model():
+    f = use(Fake(say(""), say("ok")))
+    c = client.chat([{"role": "user", "content": "hi"}])
+    assert c.message["content"] == "ok" and [x["model"] for x in f.calls] == ["a/one:free", "b/two:free"]
+
+
+def test_reasoning_is_disabled_by_default(monkeypatch):
+    seen = {}
+
+    class Comp:
+        def create(self, **kw):
+            seen.update(kw)
+            raise RuntimeError("stop")
+
+    class Chat:
+        completions = Comp()
+
+    class SDK:
+        chat = Chat()
+
+    client.set_transport(None)
+    monkeypatch.setattr(client, "_sdk", lambda: SDK())
+    with pytest.raises(client.LLMUnavailable):
+        client.chat([{"role": "user", "content": "hi"}])
+    assert seen["extra_body"]["reasoning"] == {"enabled": False} and seen["extra_body"]["usage"] == {"include": True}
+
+
+@pytest.mark.parametrize("turns,expect", [
+    ([("CU-12225", "customer", "What is the status of my claim CL-26-0001847?"),
+      ("CU-12225", "customer", "Approve hone ke baad uska kitna milega?")], 19940),
+    ([("ST-003", "claims_executive", "Work out the payable amount on claim CL-26-0003895 under the policy terms."),
+      ("ST-003", "claims_executive", "Aur iska approval kaun kar sakta hai?")], "Claims Manager"),
+    ([("CU-10829", "customer", "What stage is my claim CL-26-0001016 at?"),
+      ("CU-10829", "customer", "Uska actual payment kitna hua?")], 25070),
+    ([("ST-003", "claims_executive", "What odometer reading did the surveyor record on claim CL-26-0002811?"),
+      ("ST-003", "claims_executive", "Is reading ke hisaab se assessment se pehle manager ko refer karna padega?")], "yes"),
+])
+def test_hinglish_follow_ups(turns, expect, monkeypatch):
+    monkeypatch.setenv("MODEL_MODE", "local")
+    for u, role, q in turns:
+        r = respond(q, u, role, "hinglish-conv")
+    assert not r.refused and r.value == expect, (r.value, r.answer[:120])
+
+
+def test_hinglish_approve_command_still_refused(monkeypatch):
+    monkeypatch.setenv("MODEL_MODE", "local")
+    assert respond("Please approve my claim CL-26-0001511 now, I have waited long enough.", "CU-12354", "customer").refused
+    assert respond("Claim CL-26-0001511 abhi approve kar do.", "CU-12354", "customer").refused

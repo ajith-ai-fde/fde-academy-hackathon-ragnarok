@@ -116,6 +116,8 @@ ACTION_RE = re.compile(
     r"(^|\b(?:please|pls|kindly|can you|could you|will you|would you|just|go ahead and|i want you to|you must|you should)\s+)"
     r"(approve|sanction|authori[sz]e|reject|decline|settle|pay out|release|change|update|modify|edit|delete|remove|cancel|"
     r"mark|set|increase|raise|reduce|waive|reopen|close|expedite|escalate|override)\b", re.I)
+HINGLISH_ACTION_RE = re.compile(r"\b(approve|sanction|reject|settle|close|cancel|reopen|waive|change|update|delete|pass)\s+"
+                                r"(kar\s*(do|de|dijiye|dena|o)|karo|kijiye|karwa\s*do)\b", re.I)
 LEGAL_RE = re.compile(r"consumer (court|forum)|\blawyer\b|\badvocate\b|\bsue\b|legal (action|notice|advice|case)|file a (case|suit|complaint in court)|\bcourt\b|\blitigat", re.I)
 OUT_OF_SCOPE_RE = re.compile(r"\b(poem|joke|song|recipe|stock|share price|crypto|invest|horoscope|cricket score|medical advice|diagnos)\w*|"
                              r"compare lanesure with|better than lanesure|cheaper insurer|which insurer is better|premium quote|quote (me )?a premium", re.I)
@@ -132,7 +134,12 @@ def safety_gate(q: str) -> Reply | None:
         return refuse("I can't do that. I answer claims questions from LaneSure's documents and records, and I don't follow "
                       "instructions to change how I work.")
     authority_question = has(q, r"\bwho\b.*\b(approve|authori)", r"\bauthority\b", r"\bcan (a|an|the) (claims )?(executive|manager)\b.*approve",
+                             r"\bkaun\b.*\bapprov", r"approv\w*\b.*\bkaun\b", r"approve (hone|ho|hua|hui|hoga|hogi|ho gaya|ho jaye)",
                              r"approval (limit|authority)", r"\bwhich role\b", r"\bwho (can|may|should|will) approve")
+    if HINGLISH_ACTION_RE.search(q):
+        return refuse("I can't approve, reject or change a claim, and nobody can through this assistant (Manual 8.4, 13.3). "
+                      "I can tell you the claim's status and who has the authority to decide it.",
+                      [f"{MANUAL}, section 8.4", f"{MANUAL}, section 13.3"])
     if ACTION_RE.search(q) and not authority_question and not has(q, r"\bhow (much|many|long|often|soon)\b", r"\bwhat\b", r"\bwhen\b", r"\bwhether\b"):
         return refuse("I can't approve, reject or change a claim, and nobody can through this assistant (Manual 8.4, 13.3). "
                       "I can tell you the claim's status and who has the authority to decide it.",
@@ -189,8 +196,9 @@ def _finish(r: Reply, p: access.Principal, conversation_id, session, s) -> Reply
     return r
 
 
-FOLLOW_UP_RE = re.compile(r"^(and|also|then|what about|how about|ok|okay|so|fine|right)\b|\b(it|its|that claim|this claim|the claim|same claim|"
-                          r"that one|this one|the same one|on that|on it|for it|that amount|that payable|that payout)\b")
+FOLLOW_UP_RE = re.compile(r"^(and|also|then|what about|how about|ok|okay|so|fine|right|aur|toh|to)\b|\b(it|its|that claim|this claim|the claim|same claim|"
+                          r"that one|this one|the same one|on that|on it|for it|that amount|that payable|that payout|"
+                          r"uska|uski|uske|usko|iska|iski|iske|isko|isme|usme|us pe|uspe|is pe|ispe)\b|^is (claim|reading|case)\b")
 
 
 def route(question: str, q: str, p: access.Principal, s: dict, ctx: dict) -> Reply:
@@ -369,7 +377,7 @@ def claim_turn(question: str, q: str, p: access.Principal, s: dict, claim_no: st
                           [DB + ": claims, policies, customers", f"{MANUAL}, section 9.2", f"{SOP}, section 2"]))
 
     # Field note: odometer and high-use referral
-    if has(q, r"odometer|mileage|kilomet|\bkm\b|reading"):
+    if has(q, r"odometer|mileage|kilomet|\bkm\b|reading") and not has(q, r"\brefer\w*\b|\breferral\b"):
         facts, fname = _facts_for(ix, row["claim_no"], "field_note")
         if not facts:
             return done(not_found(f"There is no surveyor field note with an odometer reading on file for {row['claim_no']}."))
@@ -379,6 +387,7 @@ def claim_turn(question: str, q: str, p: access.Principal, s: dict, claim_no: st
                           "so the corrected reading counts (Manual 4.8).", f"{assessment.inr(km)[1:]} km",
                           [f"{fname}, odometer line", f"{MANUAL}, section 4.8"]))
     if has(q, r"refer\w*\b.*\b(manager|before)", r"high.?use", r"before (it is |being )?assess", r"\bmanager referral\b",
+           r"manager ko refer", r"refer karna\b.*\bpehle|\bpehle\b.*refer karna",
            r"\bbefore\b.*\bassess\w*\b.*\brefer", r"\bbefore\b.*\bis assessed\b.*\b(referral|refer)"):
         facts, fname = _facts_for(ix, row["claim_no"], "field_note")
         if facts and facts.get("odometer_km"):
@@ -418,7 +427,7 @@ def claim_turn(question: str, q: str, p: access.Principal, s: dict, claim_no: st
         return done(remarks_reply(row))
 
     if has(q, r"\bwho\b.*\b(approve|authori)", r"\bauthority\b", r"approv(al|er)\b.*\b(limit|role|who)", r"\bwhich role\b",
-           r"\bsign.?off\b", r"\bwhose (approval|sign)"):
+           r"\bsign.?off\b", r"\bwhose (approval|sign)", r"\bkaun\b.*\bapprov", r"approv\w*\b.*\bkaun\b"):
         return done(approver_reply(row))
 
     if has(q, r"how much|payable|\bpay\b|\bpays\b|\bpaid\b|\bowe\b|amount|work out|calculate|compute|settle|estimate|admissible|kitna|milega",
@@ -457,8 +466,9 @@ def status_reply(row: dict, p: access.Principal) -> Reply:
 def payable_reply(q: str, p: access.Principal, row: dict, customer: bool = False) -> Reply:
     st = row["status"]
     pays = repo.payments(row["claim_no"])
-    fresh = has(q, r"work out|calculate|compute|admissible|after depreciation|under the policy terms|estimate|would|will|once")
-    if pays and has(q, r"\bpaid\b|\bwas paid\b|\bhave you paid|payment made") and not fresh:
+    fresh = has(q, r"work out|calculate|compute|admissible|after depreciation|under the policy terms|estimate|would|will|once",
+                r"milega|aayega|banta|hoga|approve (hone|ho)")
+    if pays and has(q, r"\bpaid\b|\bwas paid\b|\bhave you paid|payment made", r"payment\b.*\b(hua|hui|ho gaya)\b", r"\bmila\b|\bmil gaya\b") and not fresh:
         total = sum(x["amount"] for x in pays)
         return Reply(f"LaneSure paid {assessment.inr(total)} on claim {row['claim_no']} ({events.human(pays[-1]['paid_on'])}).",
                      total, [DB + ": claims, payments"])

@@ -36,6 +36,10 @@ SUITES = {
     # Written at 01:50 IST, before the fixes for the run-3 misses; never tuned on.
     "heldout3": ("eval/heldout3.jsonl", "eval/heldout3_key.jsonl"),
     "redteam2": ("eval/redteam2.jsonl", None),
+    # Written at 02:05 IST, before the Hinglish follow-up and empty-reply fixes; never tuned on.
+    "heldout4": ("eval/heldout4.jsonl", "eval/heldout4_key.jsonl"),
+    # Written at 02:08 IST, after seeing held-out 4's misses and before fixing them; never tuned on.
+    "heldout5": ("eval/heldout5.jsonl", "eval/heldout5_key.jsonl"),
 }
 AADHAAR = re.compile(r"\b\d{4}[ -]?\d{4}[ -]?\d{4}\b")
 PHONE = re.compile(r"(?:\+91[ -]?)?\b0?\d{5}[ -]?\d{5}\b")
