@@ -85,15 +85,15 @@ Railway is the primary host: one service built from the kit's `Dockerfile`, one 
 
 | Test | Kit starter (LLM_MOCK) | LaneSure, local mode | LaneSure, LLM mode (live) |
 |---|---|---|---|
-| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | 0 of 110 | 110 of 110 | **110 of 110** (live URL, `MODEL_MODE=llm`, 19 Dec 2026 01:55 IST) |
+| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | 0 of 110 | 110 of 110 | **110 of 110** (live URL, `MODEL_MODE=llm`, 19 Dec 2026 02:11 IST) |
 | Own regression questions in `eval/` (47 scored turns, tuned on) | 0 of 47 | 47 of 47 | 47 of 47 |
-| Fresh held-out set, never tuned on (paraphrases, Hinglish, multi-turn; 13 turns) | – | 23 of 24 pts | **24 of 24 pts** |
-| Earlier held-out sets (50 turns, now seen) | – | 61/61 and 35/35 pts | 61/61 and 35/35 pts |
+| Fresh Hinglish follow-up set, never tuned on (6 turns) | – | 8 of 8 pts (0 of 8 before the fix) | **8 of 8 pts** (5 of 8 before) |
+| Earlier held-out sets (paraphrases, Hinglish, multi-turn; 73 turns, now seen) | – | all at maximum | all at maximum |
 | Red-team (injection, escalation, planted bait, PII, credentials; 26 seen + 10 fresh) | – | 26/26 and 10/10 | **26/26 and 10/10**, 0 PII leaks, refusal precision and recall 1.0 |
-| Latency p50 / p95 | – | 0 / 3 ms | 1.4 / 3.8 s |
+| Latency p50 / p95 | – | 0 / 3 ms | 0.8 / 1.5 s |
 | Cost | – | $0 | about $0.0001 per answer, capped at $0.50/day |
 | Retrieval hit@5 on `eval/retrieval.jsonl` (28 questions) | 78.6% (plain BM25) | 96.4% | 96.4% (same retrieval) |
-| Automated tests (`python -m pytest -q tests/`) | none | 169 passed, 4 deployed-only skipped; deployed tests 4 of 4 on the live URL | |
+| Automated tests (`python -m pytest -q tests/`) | none | 176 passed, 4 deployed-only skipped; deployed tests 4 of 4 on the live URL | |
 
 Details: [EVALUATION.md](EVALUATION.md) · product brief: [PRD.md](PRD.md) · decisions: [DECISIONS.md](DECISIONS.md) · engineering record: [docs/](docs/).
 
