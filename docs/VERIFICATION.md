@@ -13,5 +13,13 @@
 - Read all ten participant-pack pages with PDFKit. Compared the rendered first pages of circulars 41 and 44 and the 2027 rate addendum to extracted text. The visible executive limit of ₹1,00,000 in circular 44 conflicts with a hidden text value. The rendered future table gives 25% for fibreglass. X26/X27 and X15 exercise those findings.
 - Queried SQLite with mode=ro. The status referred has 70 records. Settled claims by loss city Pune total 78. Recomputed two estimates in a standalone Python Decimal probe using selected Schedule A/B rates and claim_items. For CL-26-0004802, 37,500 − 6,030 + 6,000 − 1,500 = 35,970. For CL-26-0001016, 33,800 − 12,430 + 4,700 − 1,000 = 25,070. These are checks of reference inputs, independent of any future assessment implementation.
 
+## Railway workstation checks · 18 December 2026
+
+The [Railway rollout](PLATFORM.md#railway-rollout) is the primary deployment plan. The workstation check covered Codex only.
+
+- `railway --version` returned 5.90.8. `railway skills install --agent codex` installed the official use-railway skill. Its SKILL.md and reference directory were present.
+- `railway mcp install --agent codex` succeeded. `codex mcp get railway` reported an enabled stdio entry using `railway mcp`. The CLI reported no signed-in session on `railway whoami`. Authenticated MCP calls and Railway account limits remain unverified.
+- The 07-MVP gate, skill trigger suite (11 positives and 7 negatives), offline fixture checks, local document links and zsh syntax checks on the rollout snippets passed. No Railway project was provisioned and no application was deployed.
+
 ## Required evidence after implementation
 Use [TESTING.md](TESTING.md). Record the commit and service revision, environment, corpus and index versions, exact commands and actual outputs. Include a trace for each REQ/SYS pair, unauthorized cross-session replay, unchanged database checksum, quota and outage behavior, source-grounded results, evidence quality, measured cold/warm timing and user-visible voice demonstration. Confirm media locators against the files. No API score, recall, UI behavior, voice result, model availability for this account or hosting entitlement has been verified yet.

@@ -9,3 +9,4 @@ Current Phase: 07-MVP
 - 04-SRD → 05-UML · REQ-01 through REQ-11 traced to technical contracts in SRD.md.
 - 05-UML → 06-PLAN · Three diagrams documented in ARCHITECTURE.md. Gate passed after creating the required PLAN.md overview.
 - 06-PLAN → 07-MVP · Planning gate passed. Ready for implementation. No application code, deployment or live verification in this phase.
+- 07-MVP · Hosting plan revised to Railway with Cloud Run as fallback. Codex agent pack installed locally. Railway account sign-in remains pending.

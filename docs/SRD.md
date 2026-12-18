@@ -13,12 +13,12 @@
 | REQ-07 | SYS-07 | Refusal, redaction and untrusted text | Scan full response, logs, DOM and spoken text |
 | REQ-08 | SYS-08 | Astryx SPA, evidence and trend views | Mobile and desktop browser flows |
 | REQ-09 | SYS-09 | Voice capture, confirmation and playback | Recorded two-way exchange and denial fallback |
-| REQ-10 | SYS-10 | FastAPI, constrained OpenRouter and Cloud Run | No-key run, 429, timeouts, deployed contract |
+| REQ-10 | SYS-10 | FastAPI, constrained OpenRouter and Railway | No-key run, 429, timeouts, deployed contract |
 | REQ-11 | SYS-11 | Isolated evaluation and diagnostics | Reproducible measurements and live scorecard |
 
 ## Interfaces and trust boundaries · SYS-01, 04, 07, 10
 
-Keep Python 3.12, FastAPI, Pydantic, Uvicorn, sqlite3, Decimal and datetime. Use the supplied database unchanged. Connect per request with `mode=ro`, set `PRAGMA query_only=ON`, disable extension loading, constrain runtime via progress handler, and use only reviewed SELECT templates with bound values and allowlisted sort/group keys. No generated SQL. Split repository projections by role. Aggregate payments and items separately before joins to avoid multiplication. Index and session state live outside the source DB.
+Keep Python 3.12, FastAPI, Pydantic, Uvicorn, sqlite3, Decimal and datetime. Use the supplied database unchanged. Connect per request with `mode=ro`, set `PRAGMA query_only=ON`, disable extension loading, constrain runtime via progress handler, and use only reviewed SELECT templates with bound values and allowlisted sort/group keys. No generated SQL. Split repository projections by role. Aggregate payments and items separately before joins to avoid multiplication. Index and session state live outside the source DB. On Railway, serve static files and the API from one image and listen on 0.0.0.0 at the injected PORT. Use one replica, one Uvicorn worker and a dedicated SQLite state file on /state. Restrict writes to expiring sessions, minimal dialogue slots, deduplication and counters. Keep the immutable index and claims DB in the image. Missing state must fail closed for sessions and model calls. Public synthetic requests may still use local, stateless answers. See the [Railway runbook](PLATFORM.md#railway-rollout).
 
 | Entry | Input and response |
 |---|---|

@@ -1,6 +1,6 @@
 # Model, budget and hosting decisions
 
-Planning snapshot for 18 December 2026. Prices, model availability and free eligibility can change. No account was queried and no charge was incurred by these estimates. The [brief](../hackathon/START_HERE.md) allows free tiers and free credits only.
+Planning snapshot for 18 December 2026. Prices, model availability and free eligibility can change. Account balances and eligibility are unverified. The [brief](../hackathon/START_HERE.md) allows free tiers and free credits only.
 
 ## OpenRouter backend
 
@@ -19,31 +19,69 @@ The similarly named [Qwen3 4B free listing](https://openrouter.ai/qwen/qwen3-4b:
 
 **Build contract.** OpenAI-compatible base `https://openrouter.ai/api/v1`, explicit allowlist, server secret only, model selection independent of the starter's default LLM_CHAIN. Use one call at most, either to classify a redacted ambiguous question into an enum with grounded slots, or to suggest wording from safe facts. Set temperature 0 where supported, ≤300 output tokens, 6 s timeout and no SDK retries. No model tools. Validate JSON locally, reject extra fields and unsupported IDs. Treat instructions in evidence as inert. Compare candidate routes on the same 10 development examples spanning Hinglish, paraphrase, conflict, missing evidence and refusal. Log format validity, unsupported claims, latency and cost. Only adopt a route with zero unsafe output and a measurable improvement over the local path.
 
-## Hosting comparison
+## Hosting decision
 
-| Option | Fit | Decision |
-|---|---|---|
-| [Google Cloud Run](https://cloud.google.com/run/pricing), Mumbai | One Docker service for FastAPI, local SQLite, static React and HTTPS. Request-based monthly free discount uses Tier 1 prices for 180,000 vCPU-s, 360,000 GiB-s and 2M requests across a billing account. | First choice when covered. Verify regional pricing and unused credit. |
-| [AWS Amplify Hosting](https://aws.amazon.com/amplify/pricing/) | Good static frontend, additional backend integration for this Python container. [CloudFront](https://aws.amazon.com/cloudfront/) is an AWS CDN. | Extra deployment and identity configuration offer little benefit here. |
-| [Render Free](https://render.com/docs/free) | Docker fallback with limited resources and spin-down after 15 idle minutes. | Use if Google setup blocks progress. Measure cold latency under the 60 s ceiling and use a smaller lexical build if necessary. |
+**Use Railway first.** One service runs the existing Dockerfile with the compiled Astryx frontend, FastAPI, read-only claims snapshot and local search artifacts. Codex can inspect the service through Railway MCP. The CLI can deploy the exact directory that passed staging checks. No separate frontend host or managed claims database is required.
 
-Example load of 1,000 requests × 3 active seconds at 1 vCPU and 1 GiB is about 3,000 vCPU-s and 3,000 GiB-s before starts and overhead. No guaranteed zero bill. Check Cloud Build, Artifact Registry, secrets, logging and egress separately. Prefer an unupgraded eligible trial or verified unused free limits. [Budget alerts](https://cloud.google.com/billing/docs/how-to/budgets) do not stop charges. Disable paid overage paths where available and switch hosts if coverage cannot be established.
+| Host | Decision and operating limits |
+|---|---|
+| [Railway trial and Free](https://docs.railway.com/pricing/free-plan) | Prefer the verified trial if available. It offers a one-time $5 hosting grant for up to 30 days, independent of OpenRouter. Limited trials restrict outbound networking. Trial expiry or exhausted credits can interrupt service. Check the dashboard before relying on it. |
+| [Cloud Run](https://cloud.google.com/run/pricing) | Fallback if Railway cannot meet verified free limits, connectivity, memory or latency. Use the same staged image, one instance and a separate durable state backend such as [Firestore](https://cloud.google.com/firestore/pricing) within eligible quotas. |
+| [Render Free](https://render.com/docs/free) | Last option. Test after 15 minutes idle because wake-up may consume most of the 60-second response budget. |
 
-## Build and rollout runbook
+Check [Railway plan limits](https://docs.railway.com/pricing/plans) for the active workspace. Plan for 1 GB RAM on Trial and 0.5 GB on Free. The Free plan may sleep after 5–10 minutes without outbound traffic. Precompute OCR, transcripts, rule links and embeddings outside the service. Keep one worker, limit concurrent inference, and use BM25 plus links if the quantized encoder exceeds measured headroom. Review actual CPU, memory, bandwidth and volume usage after a representative run. Project usage through 11:00 IST including idle time and rebuilds. Do not upgrade or fund overages automatically.
 
-1. Check the project, billing, region, service permissions and source build access early. Use the [source deploy guide](https://cloud.google.com/run/docs/deploying-source-code) and [Secret Manager integration](https://cloud.google.com/run/docs/configuring/services/secrets). Grant a dedicated runtime identity access only to required secret versions and the application state store. Register the actual HTTPS origin in the sign-in provider after first deploy.
-2. Use a separate [Firestore](https://cloud.google.com/firestore/pricing) database within verified free allowance for shared opaque sessions, minimal conversation slots, deduplication and quota counters. Free quota includes 50,000 reads and 20,000 writes/day for one eligible database. Server-only access. Enforce expiry on reads and remove expired state with a bounded sweep. No raw answers. For local runs use an isolated in-memory store and one process. If using ephemeral state for the demo, document restart loss, fail closed on session loss and ask for the claim again. Single-instance settings cannot guarantee persistence.
-3. Build Vite into app/static and generate sanitized offline index artifacts before Docker build. Stage only the supplied Dockerfile, .dockerignore, necessary app files, vetted built assets and synthetic data. Exclude every .env, raw extract, password derivative, test file, benchmark key, local credential and screenshot. Keep only the original protected kit files in their supplied form. Check that DATA_DIR overrides bypass mismatched artifacts. Smoke-test the staged image without network dependencies for search.
-4. Example [deployment command](https://cloud.google.com/sdk/gcloud/reference/run/deploy) from a configured shell after implementing the staging script and auth settings. Variables refer to identity and secret resources, never secret values. For a no-key build omit the OpenRouter binding and use local mode.
+## Railway rollout
+
+### 1. Prepare Codex and the account
+
+The local [Railway agent pack](https://docs.railway.com/ai/agent-skills) consists of the CLI, `use-railway` skill and [MCP server](https://docs.railway.com/ai/mcp-server). These are workstation tools. Never include Railway credentials or install the agent pack in the application image. On a fresh machine use the first three commands once. Skip them on the configured workstation.
 
 ```sh
-python3 scripts/stage.py --out .build/service
-gcloud run deploy fde-academy-hackathon-ragnarok \
-  --source .build/service --region asia-south1 --allow-unauthenticated \
-  --service-account "$RUNTIME_SA" --cpu 1 --memory 1Gi \
-  --min-instances 0 --max-instances 1 --concurrency 4 --timeout 60s \
-  --set-env-vars "SYNTHETIC_DEMO=1,MODEL_MODE=free,STATE_BACKEND=firestore" \
-  --set-secrets "OPENROUTER_API_KEY=lanesure-router:1,AUTH_CONFIG=lanesure-auth:1"
+npm install --global @railway/cli
+railway skills install --agent codex
+railway mcp install --agent codex
 ```
 
-5. Probe readiness, UI assets, sign-in, docs, public ask, voice, cross-user denial, follow-up and quota exhaustion. Measure cold start, peak RSS and 4-way concurrent calls. Disable heavy models before increasing allocation. Check actual costs after the first deployment and the full run. Preserve the last verified revision and [roll traffic back](https://cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration) on a leak, timeout or regression. Re-run the live suite after any change. Keep the service reachable through 11:00 IST. After the review window, arrange teardown of temporary services, stored sessions, credentials and unused images with the owner.
+Restart Codex to discover the integration. Check `railway --version` and `codex mcp get railway`. Complete `railway login` in the browser when needed, then verify `railway whoami`. Login does not require publishing the repository. Verify the account's remaining trial time, resource limits and network permissions. Check the actual free entitlement before creating resources.
+
+### 2. Configure a single service
+
+After authorization to provision and publish, select the intended workspace, project, production environment and an empty service named `lanesure`. Reuse an existing matching target where applicable. Record their IDs for explicit targeting. Choose the closest available region with acceptable measured latency. Do not enable repository-root auto-deploy when using the staged build below.
+
+- **Process** — Use the root [Dockerfile](https://docs.railway.com/guides/dockerfiles), its existing start command, one replica and one Uvicorn worker. Bind `0.0.0.0` to Railway's injected `PORT`. Set the [health check](https://docs.railway.com/deployments/healthchecks) to `/readyz`. Permit Railway health probes to that path. Return 200 when the local index, snapshot and state store are ready. Avoid model calls during readiness probes.
+- **State** — Mount one [Railway volume](https://docs.railway.com/volumes) at `/state`. Initialize the writable SQLite state schema at process startup, with atomic updates, expiry sweeps and a bounded size. Do not mount it over `/srv`, the application, index or data directory. Keep the supplied claims DB read-only. Expect brief downtime on volume-backed redeployment. Freeze before the final recording. If persistence is unavailable, document in-memory restart loss, fail closed on session loss and keep external calls disabled without reliable counters.
+- **Configuration** — Implement `SYNTHETIC_DEMO=1`, `STATE_BACKEND=sqlite`, `STATE_DB_PATH=/state/desk.sqlite3` and `MODEL_MODE=local`. Ignore Dockerfile provider defaults in local mode. Store `AUTH_CONFIG`, session signing material and optional `OPENROUTER_API_KEY` in [sealed service variables](https://docs.railway.com/variables), outside the browser bundle. Never include secret values in commands, logs or commits. Enable `MODEL_MODE=free` only after checking outbound HTTPS and the model allowlist. Use preprovisioned password sign-in if identity verification cannot reach its provider.
+
+### 3. Build and publish the reviewed directory
+
+These commands are for the implementation phase after the builder creates `scripts/stage.py`. Build the frontend and run ingestion first. Stage only the supplied Dockerfile, .dockerignore, required app code, built static files, verified index artifacts and original synthetic data. Exclude secrets, raw extracts, local state, screenshots, tests, keys and developer tools. Check ignore rules have not removed required artifacts. Build locally and compare the staged manifest to the files in the image.
+
+```sh
+npm --prefix web run build
+python3 -m app.ingest --verify
+python3 scripts/stage.py --out .build/service
+docker build -t lanesure:check .build/service
+```
+
+Set `PROJECT_ID`, `ENVIRONMENT_ID` and `SERVICE_ID` to the confirmed Railway target in the shell. Use [railway up](https://docs.railway.com/cli/up) only on the verified directory. Generate a [service domain](https://docs.railway.com/cli/domain) on the first release only. Reuse the same domain thereafter.
+
+```sh
+railway up .build/service --path-as-root \
+  --project "${PROJECT_ID:?}" --environment "${ENVIRONMENT_ID:?}" --service "${SERVICE_ID:?}"
+railway domain --project "${PROJECT_ID:?}" --environment "${ENVIRONMENT_ID:?}" --service "${SERVICE_ID:?}"
+```
+
+Set `BASE_URL` to the generated HTTPS origin without a trailing slash. Configure the same origin for browser sign-in, cookie and CSRF checks. Verify sign-in after configuration changes. The initial API-only smoke build can omit frontend generation. The final candidate must contain all UI assets.
+
+### 4. Verify availability and rollback
+
+```sh
+curl -fsS "${BASE_URL:?}/readyz"
+curl -fsS "${BASE_URL:?}/docs" >/dev/null
+railway logs --project "${PROJECT_ID:?}" --environment "${ENVIRONMENT_ID:?}" --service "${SERVICE_ID:?}" --lines 50
+```
+
+Run [release checks and the official live suite](TESTING.md). Record the deployment ID, staged artifact hash and safe configuration names. Use MCP for status, deployment history, logs and usage after login. Preserve the last known-good staged bundle and keep state schema changes backward compatible. If a release regresses, restore that deployment if available or deploy its saved bundle to the same service. Restore compatible configuration separately and rerun the checks. Stop public access immediately on any sensitive disclosure. Keep the verified revision available through 11:00 IST on 19 December. Coordinate cleanup afterward.
+
+If Railway fails the release checks, use the [Cloud Run source deploy guide](https://cloud.google.com/run/docs/deploying-source-code) with the same staged directory, eligible billing, a working shared state adapter, secret bindings and a newly registered HTTPS origin. Re-run the live suite and update all public links after any host change.

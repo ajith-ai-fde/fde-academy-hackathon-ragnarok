@@ -58,6 +58,14 @@ Use [28 retrieval prompts](../eval/retrieval.jsonl) independently of answer matc
 | Repeat requests in parallel, restart mid-conversation, deny audio permission, test at 360 px | Stable scoped context or safe clarification, functional text input and readable evidence. |
 | Remove an extraction dependency, damage a local copy of a scan, hide the workbook multiplier | Explicitly mark uncertainty, no guessed facts or startup crash. |
 
+## Railway release checks
+
+- Verify a build from the exact staged directory. Check the image starts with Railway's assigned port, reaches /readyz and returns 200 for the browser and API explorer on the generated HTTPS domain. Confirm the public POST works without a cookie.
+- Measure actual peak RAM on cold start and under four simultaneous requests. Repeat after idle time on a sleeping plan. Require every turn to finish within 60 seconds. Test the smaller lexical build if memory is tight.
+- Verify login and OpenRouter connectivity from the deployment. Block external model access in a test configuration and rerun a status, calculation, refusal and follow-up. Ensure no raw secrets or case data appear in logs.
+- Restart between turns with the state volume attached. Confirm the same identity can continue an unexpired dialogue, a different identity cannot, and logout remains effective. Verify the claims DB checksum is unchanged and the volume contains no document extracts.
+- Record the deployment ID, region, remaining eligible allowance, measured usage, rollback rehearsal and redeploy interruption. Run the final suite after the last restart.
+
 ## Live evidence
 
 After deploying the final revision and exporting BASE_URL, verify both the HTTP host and its revision, then run the two official commands below. Check all 53 responses, including errors and latencies. Record the public URL, revision, test time, environment, real results and limitations in docs/VERIFICATION.md. Never publish private response bodies.
