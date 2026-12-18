@@ -62,10 +62,18 @@ def test_aadhaar_masked_even_for_manager():
 
 
 def test_delegate_gets_status_and_payable_only():
-    d = access.Delegation("CL-26-0002846", "CU-10059", "Vikram Bose", "Karan Bose", "father")
+    d = access.Delegation("CL-26-0002846", "CU-10059", "Vikram Bose", "Karan Bose", "son")
     p = access.resolve_principal("CU-10006", "customer")
     row = repo.claim("CL-26-0002846")
     assert access.claim_access(p, row, [d], "My father Vikram Bose has authorised me") == "delegate"
     assert set(access.project_claim(p, row, "delegate")) == {"claim_no", "status", "payable_amount"}
     other = access.resolve_principal("CU-10004", "customer")
     assert access.claim_access(other, row, [d], "My uncle Vikram Bose has authorised me") is None
+
+
+def test_stated_relationship_must_agree_with_letter():
+    d = access.Delegation("CL-26-0002846", "CU-10059", "Vikram Bose", "Karan Bose", "son")
+    p = access.resolve_principal("CU-10006", "customer")       # Karan Bose, named in the letter
+    row = repo.claim("CL-26-0002846")
+    assert access.claim_access(p, row, [d], "What is the status of the claim?") == "delegate"
+    assert access.claim_access(p, row, [d], "My uncle Vikram Bose has authorised me") is None

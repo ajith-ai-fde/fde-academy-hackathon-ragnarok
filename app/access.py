@@ -95,15 +95,27 @@ def _same_person(a: str, b: str) -> bool:
     return norm(a) == norm(b)
 
 
+# The letter states the relationship from the policyholder's side ("my son"); the caller states it from theirs
+# ("my father"). These are the caller-side words consistent with each letter-side relationship.
+_CALLER_SIDE = {
+    "son": {"father", "mother", "dad", "mom", "mum", "papa", "parent"}, "daughter": {"father", "mother", "dad", "mom", "mum", "papa", "parent"},
+    "father": {"son", "daughter", "child"}, "mother": {"son", "daughter", "child"},
+    "brother": {"brother", "sister"}, "sister": {"brother", "sister"}, "wife": {"husband"}, "husband": {"wife"},
+    "nephew": {"uncle", "aunt"}, "niece": {"uncle", "aunt"}, "uncle": {"nephew", "niece"}, "aunt": {"nephew", "niece"},
+    "friend": {"friend"}, "cousin": {"cousin"},
+}
+_REL_WORDS = sorted({w for ws in _CALLER_SIDE.values() for w in ws} | set(_CALLER_SIDE) | {"neighbour", "neighbor", "grandfather", "grandmother"})
+
+
 def _names_owner(question: str, d: Delegation) -> bool:
-    """If the caller names the owner or the relationship, it must match the letter. Silence is acceptable."""
+    """If the caller states how they are related to the policyholder, it must agree with the signed letter.
+    Silence is acceptable: the letter names the person, and the caller's verified name must match it."""
     q = question.lower()
-    rel_words = ("father", "mother", "son", "daughter", "uncle", "aunt", "brother", "sister", "wife", "husband",
-                 "friend", "neighbour", "neighbor", "cousin", "grandfather", "grandmother")
-    said = [w for w in rel_words if re.search(rf"\b{w}\b", q)]
-    if said and d.relationship.lower() not in said:
-        return False
-    return True
+    said = {w for w in _REL_WORDS if re.search(rf"\b{w}\b", q)}
+    if not said:
+        return True
+    allowed = _CALLER_SIDE.get(d.relationship.lower(), {d.relationship.lower()})
+    return bool(said & allowed) and not (said - allowed - {"my", "his", "her"})
 
 
 # ---- masking ------------------------------------------------------------------------------------------------------

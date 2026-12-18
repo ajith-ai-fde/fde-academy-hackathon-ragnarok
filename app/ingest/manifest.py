@@ -272,6 +272,7 @@ def _garage_events(chunks: list[dict]) -> list[dict]:
         for e in events:
             if e["garage_id"] == corr["garage_id"] and e["effective"] == corr["wrong"]:
                 e["effective"] = corr["right"]
+                e["stated_effective"] = corr["wrong"]
                 e["corrected_by"] = f"{corr['source']}, {corr['locator']}"
     return sorted(events, key=lambda e: (e["garage_id"], e["effective"]))
 
