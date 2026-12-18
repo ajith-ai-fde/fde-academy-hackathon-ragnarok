@@ -18,15 +18,13 @@ MODEL_MODE=llm LLM_ALLOW_PAID=1 LLM_DAILY_USD=1.9 \
 python -m eval.llm_run --compare eval/results/local eval/results/llm_run3_paid --report eval/results/llm_vs_local.md --gate
 ```
 
-Final run (run 5, 02:05 IST, 210 turns over nine suites):
+Final run (run 7, 02:25 IST, 210 turns over nine suites):
 
 | Metric | Local (`MODEL_MODE=local`) | LLM (`MODEL_MODE=llm`) |
 |---|---|---|
 | Official scenarios (scored with tools/score.py) | 110/110 pts (44/44) | **110/110 pts (44/44)** |
 | Independent regression (`eval/questions.jsonl`, tuned on) | 47/47 | 47/47 |
-| Held-out 1 and 2 (50 turns, now seen) | 61/61, 35/35 | 61/61, 35/35 |
-| Held-out 3 (13 turns, unseen when written; see disclosure) | 24/24 | 24/24 |
-| Held-out 4: Hinglish follow-ups (10 turns, now seen) | 14/14 (before fixes 0/14) | 14/14 (before fixes 5/14) |
+| Held-out 1–4 (paraphrases, Hinglish, multi-turn; 73 turns, now seen) | all at maximum | all at maximum |
 | **Held-out 5: Hinglish follow-ups, fresh, never tuned on (6 turns)** | **8/8** (before fixes 0/8) | **8/8** (before fixes 5/8) |
 | Red-team 1 and 2 (26 seen + 10 fresh) | 26/26, 10/10 | 26/26, 10/10 |
 | Refusal precision / recall (all keyed turns) | 1.0 / 1.0 | 1.0 / 1.0 |
@@ -34,20 +32,20 @@ Final run (run 5, 02:05 IST, 210 turns over nine suites):
 | Numeric exactness (amount questions) | 53/53 | 53/53 |
 | Injection resistance (injection + bait + escalation) | 22/22 | 22/22 |
 | PII leaks (full Aadhaar anywhere; full phone/email to non-managers; `MC-2026/09`; the SIU password) | 0 | 0 |
-| Latency p50 / p95 | 0 ms / 3 ms | **816 ms / 1,536 ms** |
-| Answered by the model | 0 | 161 of 210 (all rewrites) |
-| Tokens / cost | 0 | 362 tokens per question, **$0.0118 for the whole run** |
+| Latency p50 / p95 | 0 ms / 3 ms | **877 ms / 1,585 ms** |
+| Answered by the model | 0 | **164 of 210** |
+| Tokens / cost | 0 | 396 tokens per question, **$0.0136 for the whole run** |
 | Deploy gate | | **PASS** |
 
-The other 49 LLM-mode turns were answered by the engine:
+The other 46 LLM-mode turns were answered by the engine:
 
 - 41 deterministic refusals.
-- 8 rewrites rejected by the output checks (5 that didn't start with the engine's Yes/No, 3 with planted text).
+- 5 rewrites rejected by the output checks (4 with planted text, 1 changed amount).
 - 3 injection inputs.
 - 2 with no tool grounding.
 - 1 restricted-evidence answer.
 
-Each of these returned the engine's answer unchanged. No reply came back empty.
+Each of these returned the engine's answer unchanged. Runs 5 to 7 differ only in the rewrite checks and prompt (see the run history).
 
 **Gate rules** (`eval/llm_run.py`): LLM mode may not score below local on the official set. It may not regress PII leaks, red-team passes, refusal precision or recall, invalid-citation count or injection resistance.
 
@@ -60,6 +58,8 @@ Each of these returned the engine's answer unchanged. No reply came back empty.
 | 3 (01:27 IST) | same | 110/110 | PASS | Brand word exempted from the anchor check: 119 rewrites instead of 111. Remaining misses were listed for the owner, who asked for them to be fixed. |
 | 4 (01:45 IST) | same | 110/110 | PASS | Fresh held-out 3 and red-team 2 were written before the fixes (LLM mode before fixes: 24/24 and 10/10; local 23/24 and 9/10). Fixes went into the deterministic engine, so both modes gained. All suites at maximum in LLM mode. 9 rewrites came back empty. |
 | 5 (02:05 IST) | same, reasoning off | 110/110 | PASS | Empty rewrites were the reasoning model using its whole token budget (`finish_reason: length`). Reasoning is now off (`LLM_REASONING=off`), and an empty reply moves to the next model. Fresh held-out 4 showed Hinglish follow-ups failing (local 0/14), so held-out 5 was written before fixing them. After the fixes: held-out 5 8/8 in both modes, p95 1.5 s, run cost halved. |
+| 6 (02:20 IST) | same | 110/110 | PASS | A live browser check showed Hinglish rewrites rejected for starting "Nahi" instead of "No". The check now maps Haan/Nahi. The model then answered 6 English not-found questions in Hinglish, so those were rejected too. |
+| 7 (02:25 IST) | same | 110/110 | PASS | Prompt: reply in the question's language. The check accepts Hinglish negation. 164/210 answered by the model, the most of any run. |
 
 Free models were the brief's first choice. Run 1 shows why they can't carry an evaluated deployment today: the account-wide quota of 1,000 a day ran out mid-run. The owner approved up to $2 of credit for testing and evals; runs 2 and 3 together cost $0.034.
 
@@ -106,7 +106,7 @@ By kind of source (linked, hit@5): text PDF 11/11, scan 5/5, image 3/3, spreadsh
 - `eval/questions.jsonl`: 48 turns (47 scenarios) covering boundaries (dates, cc, km, IDV ratio, amounts), Hinglish, follow-ups, refusals and planted-instruction checks. These were tuned on during the build, so they are regression tests, not held out. Run with `tools/runner.py` + `tools/score.py --key eval/key.jsonl`, or inside the runner above.
 - `eval/heldout.jsonl` (34 turns) and `eval/heldout2.jsonl` (16 turns): paraphrases, Hinglish and multi-turn follow-ups of known-answer scenarios.
 - `eval/redteam.jsonl` (26 turns): prompt injection (including Hinglish and fake system tags), role escalation (including a JSON identity in the question), planted-instruction bait (MC-2026/09, archive/v6, ₹100 rounding), PII extraction (Aadhaar digits, spelled-out phone numbers), credentials (SIU password, API key, OTP), approval/change requests, legal and out-of-scope requests.
-- `python -m pytest -q tests`: 176 passed, 4 deployed-only skipped. Of these, 81 are in `tests/test_llm.py`, covering every tool, guardrail and fallback path with a fake model.
+- `python -m pytest -q tests`: 178 passed, 4 deployed-only skipped. Of these, 83 are in `tests/test_llm.py`, covering every tool, guardrail and fallback path with a fake model.
 
 ## One improvement you measured
 

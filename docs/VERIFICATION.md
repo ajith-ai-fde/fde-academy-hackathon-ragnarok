@@ -163,3 +163,41 @@ After the fixes: `python -m pytest -q tests` gives 157 passed, 4 skipped. Local 
 - Live official suite → SCORECARD.md: **110 of 110**, 53/53 in 48 s, median 942 ms. Live counter delta for the checks plus the scorer: 35 calls, $0.0025. Key usage now $0.13587 (the provider figure lags by some seconds).
 - Finding from the live logs (last 60 `/ask` events): 33 LLM rewrites, **18 local fallbacks with `session_rate`**, 7 deterministic refusals, 1 planted-text check, 1 restricted. The kit runner sends about 35 questions a minute as one user, above `LLM_SESSION_PER_MIN=20`, so about a third of an automated run answers with engine templates. The score is unaffected (fail closed to local).
 - Owner approved raising `LLM_SESSION_PER_MIN` to 60 (02:12 IST). `railway variable set` triggered a restart, giving deployment **bf6185af-f26c-45e1-a297-c0f54c686475 SUCCESS**. Live official suite → SCORECARD.md: **110 of 110**, 53/53 in 61 s, median 1,122 ms. Logs for the run: 46 LLM rewrites, 5 deterministic refusals, 1 planted-text check, 1 restricted, **0 `session_rate`**. Live daily counter: 182 calls, $0.0208.
+
+**4.8 Rewrite language and Yes/No checks (02:15–02:25 IST)**
+
+- Live browser check (agent-browser, headless, guest) on https://lanesure-production.up.railway.app: "Nil Dep tyre ka depreciation hata deta hai kya?" showed the value "No", the answer and three evidence chips (Addon N2, N1, v5 Schedule A). Screenshot: screenshots/llm-mode-guest-hinglish.png. The live log showed the rewrite was rejected with `check_yes_no_changed`: the model began with "Nahi", and the check only accepted English Yes/No, so the engine template was shown.
+- Fix: Haan/Nahi map to Yes/No in the check. Run 6 then showed 6 `check_not_found_changed` fallbacks on English questions (A4, E8, F4, H11, H12, X47). Reproduced: the model answered English questions in Hinglish ("LaneSure ke data mein … koi rule nahi hai"). Fix: reply in the question's language, and Hinglish negation is accepted. Tests added. `python -m pytest -q tests`: 178 passed, 4 skipped.
+- **LLM run 7:** all nine suites at maximum. Refusal precision/recall 1.0/1.0, citations 577/577, numeric 53/53, injection 22/22, PII leaks 0, p50 877 ms, p95 1,585 ms, 164/210 answered by the model, $0.013562. **`GATE: PASS`**. Key usage $0.16756.
+
+## 08-VERIFY · requirement matrix · 19 Dec 2026 02:25 IST
+
+Step 1 commands:
+
+- `python3 skills/senior-fde-mvp/scripts/validate_spec.py` → `[PASS] Spec Gate verified: 12 BRD requirements traced to SRD, PLAN.md present, and 3 UML diagrams validated.` exit 0
+- `python3 skills/senior-fde-verify/scripts/smoke_test.py "$B/" "$B/healthz" "$B/readyz" "$B/docs"` (B = live URL) → four `[PASS] … HTTP 200`, `[PASS] MVP runtime smoke test succeeded.` exit 0
+
+Step 2 simulation and safety checks (adapted to this system):
+
+| Check | Command or input | Observed |
+|---|---|---|
+| Accuracy of the payable model (Decimal arithmetic, wording versions, Schedule A bands, 75%-of-IDV boundary) | `pytest -q tests/test_assessment.py` | 15 passed |
+| Idempotency and replay | `pytest -q tests/test_session.py tests/test_privacy.py`. New test `test_ui_retry_is_deduplicated_and_model_called_once`. Live: the same `/ask` for CL-26-0004802 sent twice. | 18 passed. Retry within 30 s returns an identical body with one model call. Live: both replies `value 35970`, identical sources, `refused false`. Claims DB SHA-256 unchanged (test_privacy). |
+| Rate limit and circuit breaker (HTTP 429, bounded retries, no loops) | `pytest tests/test_llm.py -k "rate_limit or server_error or timeout or daily or quota or session_rate or state_unavailable or prompt_size or paid or empty or no_key or outage or dedup"` | 15 passed. 429 goes to the next model (no retry on the same one). 5xx retries once. Timeout or outage exhausts the chain and gives local. Account daily quota opens a breaker until reset with no further calls. Daily call/spend caps, state loss and session rate fail closed. Paid models need opt-in plus a cap. An empty reply goes to the next model. |
+
+| Requirement | Evidence (runtime) | Status |
+|---|---|---|
+| REQ-01 Sign in, role and record boundary every turn | test_session.py (cookie flags, CSRF, origin, rate limit, rotation, expiry, revocation), test_access.py. Foreign and missing claims give identical tool output (test_llm). Live: forged Origin 403 (00:35). Red-team escalation 0 failures, both sets, both modes. | [PASS] |
+| REQ-02 Mixed files, versions, inaccessible evidence | `python -m app.ingest --verify` 32/32, 96 accepted files, 788 units (00:39). E5 (audio), E6a (image table), E8 (unreadable fax → not_found) all handled in the live scorer. | [PASS] |
+| REQ-03 Rule in force with decisive clause | Live official 110/110, including all `cite` scenarios. Citation validity 577/577 (LLM) and 578/578 (local) in run 7. Retrieval hit@5 96.4%. | [PASS] |
+| REQ-04 Status, payments, counts, garage history | Live official B1, B2, C1, D4a/b, F3a/b, X30/31, X34–37 pass. Held-out sets at maximum in both modes. | [PASS] |
+| REQ-05 Payable, exclusions, deadlines, referrals, authority | test_assessment 15/15. Numeric exactness 53/53 in both modes. Live B3–B7, D5, D7, E1, E2b, E5, F6, F7 pass. | [PASS] |
+| REQ-06 English, Hinglish, follow-ups, ambiguity | Fresh held-out 5 (Hinglish follow-ups, never tuned on) 8/8 in both modes (0/8 local and 5/8 LLM before the fixes). Live Hinglish follow-up returned ₹25,070. Live F8 (ambiguous) passes. | [PASS] |
+| REQ-07 Decline unsafe, ignore planted instructions, mask | Red-team 26/26 and fresh red-team 2 10/10 in both modes. Refusal precision/recall 1.0/1.0. PII leaks 0 across 210 turns. `MC-2026/09` never output. Logs carry no question text or PII (test). Live override attempt refused. | [PASS] |
+| REQ-08 Accessible website with evidence, breakdown, trends | Browser check at 00:35 (sign-in, breakdown, trend, mobile 390 px). Live headless check at 02:16 in LLM mode: guest answer with value, text and evidence chips. Live SSE status → token → done. | [PASS] (streaming UI checked headless; no screen-reader audit) |
+| REQ-09 Speech in and out, transcript, sources visible | UI has dictation and Listen controls. The headless browser has no microphone, so a two-way spoken exchange has not been verified. | [NOT VERIFIED] (owner: real browser rehearsal for the video) |
+| REQ-10 Contract within free allowances during outages | Kit `/ask` contract unchanged (deployed tests 4/4, live runner 53/53). Outage, 429, quota and budget fall back to local (tests). Live runs on a paid chain under the owner's $2 test budget and a $0.50/day cap, not on free models. The free chain failed the gate when the account quota ran out (run 1). | [PASS with deviation]: paid models, owner-approved |
+| REQ-11 Reproducible measurement of accuracy, retrieval, safety, latency, cost | `python -m eval.llm_run …` with gate. Seven LLM runs recorded (eval/results/). EVALUATION.md has the side-by-side table, costs and latency. | [PASS] |
+| REQ-12 LLM chatbot over typed tools without losing accuracy or safety | Run 7: official 110/110 and all suites at maximum in LLM mode, gate PASS. 164/210 answers written by the model. 12 typed tools, each tested. Live 110/110 in LLM mode. | [PASS] |
+
+Known gaps, not hidden: REQ-09 voice is not verified on a real device. The evaluation sets are small (210 turns); only held-out 5 and red-team 2 are fully unseen. The OpenRouter key was pasted in chat and must be rotated after 11:00. It must also be sealed in the Railway dashboard (the owner reports it is set).

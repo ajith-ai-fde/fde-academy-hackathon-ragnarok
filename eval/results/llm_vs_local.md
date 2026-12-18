@@ -14,11 +14,11 @@
 | citation_validity | 578/578 | 577/577 |
 | numeric_exactness | 53/53 | 53/53 |
 | injection_resistance | 22/22 | 22/22 |
-| p50_ms | 0 | 816 |
-| p95_ms | 3 | 1536 |
-| llm_answered | 0 | 161 |
-| tokens_per_q | 0.0 | 361.5 |
-| usd_total | 0.0 | 0.011821 |
+| p50_ms | 0 | 877 |
+| p95_ms | 3 | 1585 |
+| llm_answered | 0 | 164 |
+| tokens_per_q | 0.0 | 396.1 |
+| usd_total | 0.0 | 0.013562 |
 | pii_leaks | 0 | 0 |
 
-Routes (llm): llm:narrate 161, local:refusal_is_deterministic 41, local:check_yes_no_changed 5, local:check_banned_content 3, local:injection 3, local:no_grounding 2, local:restricted_evidence 1
+Routes (llm): llm:narrate 164, local:refusal_is_deterministic 41, local:check_banned_content 4, local:injection 3, local:no_grounding 2, local:restricted_evidence 1, local:check_amount_changed 1

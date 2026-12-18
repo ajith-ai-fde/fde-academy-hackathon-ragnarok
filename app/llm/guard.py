@@ -60,7 +60,12 @@ RUPEE_RE = re.compile(r"(?:₹|\brs\.?|\binr)\s*([\d,]+(?:\.\d+)?)", re.I)
 CAMEL_RE = re.compile(r"\b[A-Z][a-z]+[A-Z][A-Za-z]+\b")
 FILE_RE = re.compile(r"\b\d{2}_[A-Za-z0-9_]+\.(?:pdf|xlsx|csv|docx|png|jpe?g|txt|md|eml|json|mp3|wav|m4a)\b", re.I)
 BRAND_WORDS = {"LaneSure"}     # the insurer's own name is not a fact the rewrite must repeat
-YESNO_RE = re.compile(r"^\W*(yes|no)\b", re.I)
+YESNO_RE = re.compile(r"^\W*(yes|no|haan|han|ji haan|nahi|nahin|nahi\u0303)\b", re.I)
+YESNO_MAP = {"yes": "yes", "haan": "yes", "han": "yes", "ji haan": "yes", "no": "no", "nahi": "no", "nahin": "no"}
+
+
+def _yn(m: re.Match | None) -> str | None:
+    return YESNO_MAP.get(m.group(1).lower()) if m else None
 
 
 def _norm_num(s: str) -> str:
@@ -126,9 +131,9 @@ def check_narration(candidate: str, draft: str, question: str, value, vault_toke
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         if _norm_num(str(value)) not in numbers(candidate) and _norm_num(f"{value:.2f}") not in numbers(candidate):
             return "value_missing"
-    yn = YESNO_RE.match(draft)
-    if yn and (not YESNO_RE.match(candidate) or YESNO_RE.match(candidate).group(1).lower() != yn.group(1).lower()):
+    yn = _yn(YESNO_RE.match(draft))
+    if yn and _yn(YESNO_RE.match(candidate)) != yn:     # Hinglish "Haan"/"Nahi" keeps the engine's Yes/No
         return "yes_no_changed"
-    if "not_found" == value and not re.search(r"\b(not|no|don't|doesn't|isn't|won't|can't)\b", candidate, re.I):
+    if "not_found" == value and not re.search(r"\b(not|no|don't|doesn't|isn't|won't|can't|cannot|nahi|nahin|koi\b.*\bnahi)\b", candidate, re.I):
         return "not_found_changed"
     return None

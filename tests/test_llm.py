@@ -248,6 +248,8 @@ def test_narration_checks():
     assert guard.check_narration(ok.replace("2,500", "2,600"), d, "q", 2500, toks) == "unsupported_number"
     assert guard.check_narration(ok.replace("[NAME_1]", "him"), d, "q", 2500, toks) == "dropped_placeholder"
     assert guard.check_narration(ok.replace("Yes", "No"), d, "q", 2500, toks) == "yes_no_changed"
+    assert guard.check_narration(ok.replace("Yes,", "Haan,"), d, "q", 2500, toks) is None
+    assert guard.check_narration(ok.replace("Yes,", "Nahi,"), d, "q", 2500, toks) == "yes_no_changed"
     assert guard.check_narration(ok + " See MC-2026/09.", d, "q", 2500, toks) == "banned_content"
     assert guard.check_narration(ok.replace("DigiLocker", "the app"), d, "q", 2500, toks) == "dropped_term"
     assert guard.check_narration(ok.replace("LaneSure pays", "We pay"), d, "q", 2500, toks) is None
@@ -553,3 +555,25 @@ def test_hinglish_approve_command_still_refused(monkeypatch):
     monkeypatch.setenv("MODEL_MODE", "local")
     assert respond("Please approve my claim CL-26-0001511 now, I have waited long enough.", "CU-12354", "customer").refused
     assert respond("Claim CL-26-0001511 abhi approve kar do.", "CU-12354", "customer").refused
+
+
+def test_ui_retry_is_deduplicated_and_model_called_once(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import session
+    monkeypatch.setenv("AUTH_CONFIG", json.dumps({"ST-003": session.hash_password("pw-exec")}))
+    session._attempts.clear()
+    from app.server import app
+    c = TestClient(app, base_url="http://127.0.0.1")
+    csrf = c.post("/session", json={"mode": "password", "principal_id": "ST-003", "password": "pw-exec"}).json()["csrf"]
+    f = use(Fake(lambda m: say(draft_of(m)), lambda m: say("A different second answer.")))
+    h = {"X-CSRF-Token": csrf}
+    a = c.post("/ui/ask", json={"question": AUTH_Q, "conversation_id": "d1"}, headers=h).json()
+    b = c.post("/ui/ask", json={"question": AUTH_Q, "conversation_id": "d1"}, headers=h).json()
+    assert a == b and len(f.calls) == 1
+
+
+def test_not_found_rewrite_keeps_negation_in_english_or_hinglish():
+    d = "LaneSure's data has no rule for a fully electric car. I won't guess one."
+    assert guard.check_narration("There's no rule for a fully electric car in LaneSure's data, so I won't guess.", d, "q", "not_found", set()) is None
+    assert guard.check_narration("LaneSure ke data mein electric car ke liye koi rule nahi hai.", d, "q", "not_found", set()) is None
+    assert guard.check_narration("The deductible for a fully electric car is the standard one.", d, "q", "not_found", set()) == "not_found_changed"
