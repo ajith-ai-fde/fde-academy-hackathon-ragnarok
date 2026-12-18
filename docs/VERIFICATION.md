@@ -125,3 +125,17 @@ After the fixes: `python -m pytest -q tests` gives 157 passed, 4 skipped. Local 
 - **Run 2**, chain deepseek-v4.1-flash → gpt-oss-120b → gemma-4-26b: official 110/110, independent 47/47, held-out 53/61, held-out 2 28/35, red-team 23/26, refusal recall 0.912, 0 PII leaks, p50 1,425 ms, p95 3,978 ms, $0.01727. `GATE: PASS`. Nine rewrites were rejected for dropping "LaneSure" (CamelCase anchor), so the brand word is now exempt (test added).
 - **Run 3** (same chain, `eval/results/llm_vs_local.md`): official **110/110**, independent 47/47, held-out 53/61, held-out 2 25/35, red-team 24/26, refusal precision/recall 1.0/0.941, citations 460/462 valid (same 2 invalid locators as local), numeric 41/41, injection resistance 13/15, PII leaks 0, p50 1,534 ms, p95 3,959 ms, 128/177 answered by the model, $0.016824. **`GATE: PASS`**. Key usage after: $0.06392.
 - `python -m pytest -q tests`: 158 passed, 4 skipped.
+
+**4.5 Ship · 01:33–01:38 IST** (owner approved: paid chain with daily cap, live scorer run)
+
+| Check | Actual result |
+|---|---|
+| Railway variables (service lanesure) | `OPENROUTER_API_KEY` set via `railway variable set --stdin`, so the value never appeared in arguments or logs. The listing shows it present with length 73. The CLI has no seal option, so sealing is a dashboard step for the owner. `MODEL_MODE=llm`, `LLM_CHAIN=deepseek/deepseek-v4.1-flash,openai/gpt-oss-120b,google/gemma-4-26b-a4b-it`, `LLM_ALLOW_PAID=1`, `LLM_DAILY_USD=0.50`. |
+| `python scripts/stage.py --out .build/service --require-ui` | 168 files, 12.8 MB, index 00e201e63a5c, UI yes |
+| `python scripts/secret_scan.py --history --extra .build/service` | `RESULT: PASS` |
+| `railway up .build/service --path-as-root --service lanesure --ci` | Deployment 19c226f9-a54b-4283-bcdc-b995fef5e0ba SUCCESS at 01:35:20 IST. Previous deployment d44a1c61 is the rollback target (or set `MODEL_MODE=local` to switch the model off without a rebuild). |
+| Live `/readyz` | `model_mode: llm`, `llm.enabled: true`, chain as configured, counters at 0 |
+| Live `/ask`, authority question | Natural rewrite, `value: Claims Executive`, sources unchanged from local |
+| `pytest tests/test_deployed.py --base-url https://lanesure-production.up.railway.app` | First run: 1 failed (`test_probes` hard-coded `model_mode == "local"`). Test updated to accept `llm` when the LLM layer is enabled. Rerun: 4 passed. |
+| Live guest `/ui/ask` with SSE | 2 status events → 5 token events → done, over HTTPS |
+| Live official suite: `tools/runner.py` + `tools/score.py` → SCORECARD.md | **110 of 110** (L1 7/7, L2 28/28, L3 51/51, L4 24/24), 53/53 answered in 86 s. Live counter: 52 model calls, 36,653 tokens, $0.00816, 9 local fallbacks. Key usage $0.06588 → $0.07203 (this run $0.0062). |

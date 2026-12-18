@@ -7,7 +7,10 @@ EXEC = {"id": "ST-003", "role": "claims_executive"}
 def test_probes(base_url):
     assert httpx.get(f"{base_url}/healthz", timeout=20).json()["status"] == "ok"
     r = httpx.get(f"{base_url}/readyz", timeout=20)
-    assert r.status_code == 200 and r.json()["model_mode"] == "local"
+    body = r.json()
+    assert r.status_code == 200 and body["model_mode"] in ("local", "llm")
+    if body["model_mode"] == "llm":     # LLM mode must actually be wired (key present) and on the free/approved chain
+        assert body["llm"]["enabled"] and body["llm"]["chain"]
 
 
 def test_local_answer_and_refusal(base_url):

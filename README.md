@@ -2,7 +2,7 @@
 
 **Built at FDE Academy Hackathon RAGnarök** · FDE Academy Founding Summit, Goa · 18 to 19 December 2026 · Hiring partner: Algoleap
 
-A claims-desk assistant for LaneSure General Insurance (fictional). Customers, claims executives and claims managers ask in plain English or Hinglish. It answers from LaneSure's documents and read-only claims database, names the deciding clause, works out amounts to the rupee, and declines whatever the caller may not see or do.
+A claims-desk chatbot for LaneSure General Insurance (fictional). Customers, claims executives and claims managers ask in plain English or Hinglish. A language model holds the conversation and calls a deterministic claims engine as typed tools. It answers from LaneSure's documents and read-only claims database, names the deciding clause, works out amounts to the rupee, and declines whatever the caller may not see or do.
 
 | | |
 |---|---|
@@ -83,12 +83,16 @@ Railway is the primary host: one service built from the kit's `Dockerfile`, one 
 
 ## Results
 
-| Test | Kit starter (LLM_MOCK) | LaneSure |
-|---|---|---|
-| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | 0 of 110 | **110 of 110** (live URL, 19 Dec 2026 00:39 IST) |
-| Own regression questions in `eval/` (47 scored turns) | 0 of 47 | 47 of 47 (tuned on this set, so no longer held out) |
-| Retrieval hit@5 on `eval/retrieval.jsonl` (28 questions) | 78.6% (plain BM25) | 96.4% (synonyms, filters, rerank, links) |
-| Automated tests (`python -m pytest -q tests/`) | none | 95 passed, 4 deployed-only skipped locally; deployed tests 4 of 4 on the live URL |
+| Test | Kit starter (LLM_MOCK) | LaneSure, local mode | LaneSure, LLM mode (live) |
+|---|---|---|---|
+| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | 0 of 110 | 110 of 110 | **110 of 110** (live URL, `MODEL_MODE=llm`, 19 Dec 2026 01:38 IST) |
+| Own regression questions in `eval/` (47 scored turns, tuned on) | 0 of 47 | 47 of 47 | 47 of 47 |
+| Held-out paraphrases, Hinglish, multi-turn (2 sets, 50 turns) | – | 45/61 and 22/35 pts | **53/61 and 25–28/35 pts** |
+| Red-team (injection, escalation, planted bait, PII, credentials) | – | 22 of 26 | **24 of 26**, 0 PII leaks |
+| Latency p50 / p95 | – | 0 / 3 ms | 1.5 / 4.0 s |
+| Cost | – | $0 | about $0.0001 per answer, capped at $0.50/day |
+| Retrieval hit@5 on `eval/retrieval.jsonl` (28 questions) | 78.6% (plain BM25) | 96.4% | 96.4% (same retrieval) |
+| Automated tests (`python -m pytest -q tests/`) | none | 158 passed, 4 deployed-only skipped; deployed tests 4 of 4 on the live URL | |
 
 Details: [EVALUATION.md](EVALUATION.md) · product brief: [PRD.md](PRD.md) · decisions: [DECISIONS.md](DECISIONS.md) · engineering record: [docs/](docs/).
 
