@@ -10,3 +10,5 @@ Current Phase: 07-MVP
 - 05-UML → 06-PLAN · Three diagrams documented in ARCHITECTURE.md. Gate passed after creating the required PLAN.md overview.
 - 06-PLAN → 07-MVP · Planning gate passed. Ready for implementation. No application code, deployment or live verification in this phase.
 - 07-MVP · Hosting plan revised to Railway with Cloud Run as fallback. Codex agent pack installed locally. Railway account sign-in remains pending.
+- 07-MVP · 23:40 IST · Implementation started. Gate re-run: exit 0. Kit baselines: score selftest and fixture check exit 0. Owner authorized: repo rename to fde-academy-hackathon-ragnarok (owner renames on GitHub), commit+push per verified wave, Railway provisioning on trial credit, MODEL_MODE=local.
+- 07-MVP · Wave 1A core (config, read-only repository, access/masking) and 1C core (rules, Decimal assessment) written; 35/35 unit tests pass via a stdlib runner because the Python dependency install is awaiting approval. README, PRD, DECISIONS and mvp/README.md replaced (template and its planted HTML comment removed). Next: install deps, Wave 1B ingest, 1D retrieval.
