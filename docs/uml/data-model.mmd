@@ -1,0 +1,103 @@
+erDiagram
+  CUSTOMERS ||--o{ POLICIES : holds
+  POLICIES ||--o{ CLAIMS : covers
+  CLAIMS ||--o{ CLAIM_ITEMS : includes
+  CLAIMS ||--o{ SURVEYS : assessed
+  CLAIMS ||--o{ PAYMENTS : paid
+  CUSTOMERS ||--o{ GRIEVANCES : raises
+  CLAIMS ||--o{ GRIEVANCES : concerns
+  GARAGES o|--o{ CLAIMS : repairs
+  STAFF o|--o{ CLAIMS : approves
+  STAFF ||--o{ SURVEYS : performs
+  DOCUMENT ||--o{ UNIT : contains
+  UNIT ||--o{ LINK : origin
+  UNIT ||--o{ LINK : target
+  UNIT ||--o{ RULE : supports
+  UNIT ||--o{ GRANT : authorizes
+  CLAIMS ||--o{ GRANT : scopes
+  CUSTOMERS ||--o{ GRANT : receives
+  PRINCIPAL ||--o{ SESSION : authenticates
+  PRINCIPAL ||--o{ CONTEXT : owns
+  CUSTOMERS {
+    string customer_id PK
+  }
+  POLICIES {
+    string policy_no PK
+    string customer_id FK
+    date start_date
+  }
+  CLAIMS {
+    string claim_no PK
+    string policy_no FK
+    string garage_id FK
+    string approver_id FK
+    date loss_date
+    date intimation_date
+  }
+  CLAIM_ITEMS {
+    string item_id PK
+    string claim_no FK
+  }
+  SURVEYS {
+    string survey_id PK
+    string claim_no FK
+    string surveyor_id FK
+  }
+  PAYMENTS {
+    string payment_id PK
+    string claim_no FK
+  }
+  GRIEVANCES {
+    string grievance_id PK
+    string customer_id FK
+    string claim_no FK
+  }
+  GARAGES {
+    string garage_id PK
+  }
+  STAFF {
+    string staff_id PK
+    string role
+  }
+  DOCUMENT {
+    string hash PK
+    string filename
+  }
+  UNIT {
+    string id PK
+    string hash FK
+    string locator
+    string visibility
+  }
+  LINK {
+    string from_id FK
+    string to_id FK
+    string kind
+  }
+  RULE {
+    string id PK
+    string unit_id FK
+    date valid_from
+    date valid_until
+    string status
+  }
+  GRANT {
+    string unit_id FK
+    string customer_id FK
+    string claim_no FK
+    string scope
+  }
+  PRINCIPAL {
+    string id PK
+    string role
+  }
+  SESSION {
+    string digest PK
+    string principal_id FK
+    datetime expires
+  }
+  CONTEXT {
+    string scope_hash PK
+    string principal_id FK
+    datetime expires
+  }

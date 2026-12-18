@@ -1,0 +1,33 @@
+sequenceDiagram
+  participant B as Build
+  participant I as Evidence
+  participant C as Client
+  participant A as FastAPI
+  participant P as Policy gate
+  participant D as Read only SQLite
+  participant M as OpenRouter
+  B->>I: Parse files and verify visible facts
+  B->>I: Publish versioned units and rule links
+  B->>I: Compare ranked evidence on held out queries
+  C->>A: UI session or synthetic ask
+  A->>P: Validate principal and requested purpose
+  alt Prohibited request
+    P-->>A: Safe refusal
+  else Allowed purpose
+    P->>D: Scope ownership and allowable columns
+    alt Unauthorized or ambiguous
+      P-->>A: Decline or request clarification
+    else Authorized
+      P->>I: Resolve eligible rules and dated links
+      I-->>P: Evidence and conflicts
+      P->>P: Compute typed decision and sources
+      opt Non-sensitive wording and quota available
+        P->>M: One bounded redacted request
+        M-->>P: Candidate wording or error
+      end
+      P->>P: Check facts and use local fallback on mismatch
+      P-->>A: Decision and safe display fields
+    end
+  end
+  A->>A: Redact and record minimal telemetry
+  A-->>C: Return checked response before playback

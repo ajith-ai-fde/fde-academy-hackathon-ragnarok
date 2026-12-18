@@ -1,0 +1,18 @@
+flowchart LR
+  Customer["Customer or delegate"] --> Session["REQ-01 Sign in"]
+  Staff["Executive"] --> Session
+  Manager["Manager"] --> Session
+  Session --> Chat["REQ-08 Ask and inspect evidence"]
+  Session --> Voice["REQ-09 Ask by voice"]
+  Chat --> Dialog["REQ-06 Resolve question and context"]
+  Voice --> Dialog
+  Runner["Synthetic runner"] --> API["REQ-10 Public ask contract"]
+  API --> Dialog
+  Dialog --> Guard["REQ-07 Enforce scope and mask"]
+  Guard --> Rule["REQ-03 Explain applicable clause"]
+  Guard --> Read["REQ-04 Read permitted records and trends"]
+  Guard --> Pay["REQ-05 Calculate or route for review"]
+  Operator["Operator"] --> Ingest["REQ-02 Prepare evidence"]
+  Ingest --> Rule
+  Operator --> Measure["REQ-11 Measure retrieval and answers"]
+  Measure --> API
