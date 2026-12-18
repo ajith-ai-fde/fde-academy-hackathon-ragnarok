@@ -13,3 +13,15 @@ markdown 100% (1), audio 0% (2): the WAV had no transcript in this run.
 
 Run 3 trades one Word question out of the top 5 (R25: SOP section 2 loses to Manual 10.4 and wording F2, which also talk about
 discussing a claim) for +7 points of hit@1 (more questions get the deciding clause first). Kept: the answer engine uses rank 1.
+
+## Run 4 · 19 Dec 2026 00:38 IST · reviewed helpline transcript
+
+The recording was transcribed locally with faster-whisper base.en and reviewed against the database (surname, claim number, brand corrected). Index 00e201e63a5c, 788 units.
+
+| Variant | hit@1 | hit@5 |
+|---|---|---|
+| bm25 | 39.3% | 78.6% |
+| hybrid | 60.7% | 89.3% |
+| linked | 60.7% | 96.4% |
+
+Audio 2/2 now found. Remaining miss: one Word question (SOP section 2).

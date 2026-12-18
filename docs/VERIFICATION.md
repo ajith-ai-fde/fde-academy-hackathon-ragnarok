@@ -56,3 +56,10 @@ Disclosure: answering E7a (a manager asking for an SIU finding) runs app/restric
 | Live official suite → SCORECARD.md | 106/110 (43 of 44 handled). Only miss: E5 (recorded call not transcribed). |
 
 Not yet verified: voice input and speech on a real browser and microphone (headless browser has no microphone), Playwright suite (web/tests not written), password logins on the live site (AUTH_CONFIG set as a sealed variable; tested locally with the same code).
+
+### E5 · helpline recording · 00:39 IST
+
+- Owner approved local transcription. `faster-whisper` (base.en, CPU int8) installed in the venv. Its PyAV decoder failed (`open() got an unexpected keyword argument 'metadata_errors'`), so app/ingest/media.py now decodes 16-bit PCM WAV with the stdlib `wave` module. The 79.6 s recording gave 9 segments.
+- Facts cross-checked against the database before use: CL-26-0003158 assessed (intimated 3 Sep 2026), registration MH01FL3631, policyholder Rajesh Mehta; 9 Dec 2026 is a Wednesday. No grievance row exists, so the call is the only record of the complaint. Reviewed entry keyed by SHA-256 0d3e18f8… in app/ingest/reviewed.json. Runtime needs no speech model.
+- `python -m app.ingest --verify` 32/32; 96 accepted files, 788 units. pytest 95 passed. Retrieval hit@5 96.4% (linked).
+- Deployment d44a1c61-7478-40c1-b4b3-d9d8393ae485 SUCCESS 00:38 IST. tests/test_deployed.py 4 passed. Live official suite → SCORECARD.md: **110 of 110** (44 of 44 handled). Independent suite 47/47 locally.

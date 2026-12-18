@@ -85,13 +85,31 @@ def amounts(text: str) -> set[str]:
     return {a.replace(",", "") for a in AMOUNT_RE.findall(text or "")}
 
 
+def _pcm16k(path: Path):
+    """Decode a PCM WAV with the stdlib (no ffmpeg/PyAV) into mono float32 at 16 kHz, as Whisper expects."""
+    import wave
+
+    import numpy as np
+    with wave.open(str(path)) as w:
+        ch, width, rate, frames = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.readframes(w.getnframes())
+    if width != 2:
+        raise ValueError("only 16-bit PCM WAV is supported")
+    audio = np.frombuffer(frames, dtype="<i2").astype(np.float32) / 32768.0
+    if ch > 1:
+        audio = audio.reshape(-1, ch).mean(axis=1)
+    if rate != 16000:
+        n = int(len(audio) * 16000 / rate)
+        audio = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype(np.float32)
+    return audio
+
+
 def transcribe_audio(path: Path) -> list[Unit]:
     try:
         from faster_whisper import WhisperModel   # optional dependency
     except Exception:
         return []
     model = WhisperModel("base.en", device="cpu", compute_type="int8")
-    segments, _ = model.transcribe(str(path), beam_size=1, vad_filter=True)
+    segments, _ = model.transcribe(_pcm16k(path), beam_size=5, vad_filter=True, language="en")
     return [Unit(f"recording {int(s.start // 60):02d}:{int(s.start % 60):02d}", s.text.strip()) for s in segments]
 
 

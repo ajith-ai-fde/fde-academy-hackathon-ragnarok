@@ -64,9 +64,9 @@ Railway is the primary host: one service built from the kit's `Dockerfile`, one 
 
 | Test | Kit starter (LLM_MOCK) | LaneSure |
 |---|---|---|
-| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | 0 of 110 | **106 of 110** (live URL; only E5, the recorded call, is missed) |
+| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | 0 of 110 | **110 of 110** (live URL, 19 Dec 2026 00:39 IST) |
 | Own regression questions in `eval/` (47 scored turns) | 0 of 47 | 47 of 47 (tuned on this set, so no longer held out) |
-| Retrieval hit@5 on `eval/retrieval.jsonl` (28 questions) | 71.4% (plain BM25) | 89.3% (synonyms, filters, rerank, links); audio misses remain |
+| Retrieval hit@5 on `eval/retrieval.jsonl` (28 questions) | 78.6% (plain BM25) | 96.4% (synonyms, filters, rerank, links) |
 | Automated tests (`python -m pytest -q tests/`) | none | 95 passed, 4 deployed-only skipped locally; deployed tests 4 of 4 on the live URL |
 
 Details: [EVALUATION.md](EVALUATION.md) · product brief: [PRD.md](PRD.md) · decisions: [DECISIONS.md](DECISIONS.md) · engineering record: [docs/](docs/).
