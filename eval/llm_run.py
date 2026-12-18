@@ -45,7 +45,19 @@ def rows(path):
     return [json.loads(l) for l in open(ROOT / path, encoding="utf-8") if l.strip()]
 
 
-def run(mode: str, out: Path, suites: list[str]) -> None:
+def key_usage() -> float | None:
+    """Total spend on the OpenRouter key so far, from the provider (the source of truth for the spend ceiling)."""
+    import urllib.request
+    from app.llm import settings
+    k = settings.api_key()
+    if not k:
+        return None
+    req = urllib.request.Request(settings.get().base_url + "/key", headers={"Authorization": "Bearer " + k})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return float(json.load(r)["data"]["usage"])
+
+
+def run(mode: str, out: Path, suites: list[str], ceiling: float | None = None) -> None:
     os.environ["MODEL_MODE"] = mode
     os.environ.setdefault("LLM_SESSION_PER_MIN", "1000")
     os.environ["STATE_DB_PATH"] = str(Path(tempfile.mkdtemp(prefix=f"lanesure-eval-{mode}-")) / "state.sqlite3")
@@ -58,7 +70,12 @@ def run(mode: str, out: Path, suites: list[str]) -> None:
     for suite in suites:
         qpath, _ = SUITES[suite]
         res = []
-        for q in rows(qpath):
+        for i, q in enumerate(rows(qpath)):
+            if mode == "llm" and ceiling is not None and i % 10 == 0:
+                used = key_usage()
+                print(f"key usage ${used:.5f} (ceiling ${ceiling:.4f})", flush=True)
+                if used is not None and used >= ceiling:
+                    raise SystemExit(f"spend ceiling reached: ${used:.5f} >= ${ceiling:.4f}")
             t0 = time.time()
             try:
                 r = respond(q["question"], q["user"]["id"], q["user"]["role"], q.get("conversation_id"))
@@ -255,9 +272,10 @@ def main():
     ap.add_argument("--compare", nargs=2, type=Path)
     ap.add_argument("--report", type=Path)
     ap.add_argument("--gate", action="store_true")
+    ap.add_argument("--usage-ceiling", type=float, help="abort LLM runs when the key's total usage reaches this many USD")
     a = ap.parse_args()
     if a.mode:
-        run(a.mode, a.out, a.suites.split(","))
+        run(a.mode, a.out, a.suites.split(","), a.usage_ceiling)
         print(json.dumps(evaluate(a.out), indent=1))
         return 0
     la, lb = evaluate(a.compare[0]), evaluate(a.compare[1])

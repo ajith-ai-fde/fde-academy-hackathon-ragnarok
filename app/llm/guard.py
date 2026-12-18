@@ -58,6 +58,7 @@ TOKEN_RE = re.compile(r"\[(?:NAME|PHONE|EMAIL|ID|MASKED)_\d+\]")
 RUPEE_RE = re.compile(r"(?:₹|\brs\.?|\binr)\s*([\d,]+(?:\.\d+)?)", re.I)
 CAMEL_RE = re.compile(r"\b[A-Z][a-z]+[A-Z][A-Za-z]+\b")
 FILE_RE = re.compile(r"\b\d{2}_[A-Za-z0-9_]+\.(?:pdf|xlsx|csv|docx|png|jpe?g|txt|md|eml|json|mp3|wav|m4a)\b", re.I)
+BRAND_WORDS = {"LaneSure"}     # the insurer's own name is not a fact the rewrite must repeat
 YESNO_RE = re.compile(r"^\W*(yes|no)\b", re.I)
 
 
@@ -115,7 +116,7 @@ def check_narration(candidate: str, draft: str, question: str, value, vault_toke
             return "dropped_placeholder"
     if ids(draft) - ids(candidate):
         return "dropped_id"
-    for w in set(CAMEL_RE.findall(draft)):
+    for w in set(CAMEL_RE.findall(draft)) - BRAND_WORDS:
         if w not in candidate:
             return "dropped_term"
     fr = first_rupee(draft)

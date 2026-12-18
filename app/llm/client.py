@@ -70,7 +70,8 @@ def _sdk():
 def _call(model: str, messages: list[dict], tools: list[dict] | None, max_tokens: int, timeout: float) -> dict:
     if _transport is not None:
         return _transport(model, messages, tools, max_tokens, timeout)
-    kw = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": 0, "timeout": timeout}
+    kw = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": 0, "timeout": timeout,
+          "extra_body": {"usage": {"include": True}}}     # OpenRouter returns the real cost of each call
     if tools:
         kw["tools"] = tools
         kw["tool_choice"] = "auto"
@@ -83,7 +84,7 @@ def _call(model: str, messages: list[dict], tools: list[dict] | None, max_tokens
         msg["tool_calls"] = [{"id": tc.id, "type": "function", "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
                              for tc in m.tool_calls]
     u = r.usage
-    cost = getattr(u, "cost", None) if u else None
+    cost = (getattr(u, "cost", None) or (getattr(u, "model_extra", None) or {}).get("cost")) if u else None
     return {"message": msg, "model": getattr(r, "model", model) or model, "tokens_in": getattr(u, "prompt_tokens", 0) or 0,
             "tokens_out": getattr(u, "completion_tokens", 0) or 0, "usd": float(cost or 0.0)}
 
@@ -117,8 +118,8 @@ def chat(messages: list[dict], tools: list[dict] | None = None, deadline: float 
     allow_paid = os.environ.get("LLM_ALLOW_PAID") == "1"
     attempts: list[str] = []
     for model in cfg.chain:
-        if not allow_paid and not free_model(model):
-            attempts.append(f"{model}:not_free")
+        if not free_model(model) and not (allow_paid and cfg.daily_usd > 0):
+            attempts.append(f"{model}:not_free")   # paid models need LLM_ALLOW_PAID=1 and a positive LLM_DAILY_USD
             continue
         with _lock:
             if _open_until.get(model, 0) > time.time():

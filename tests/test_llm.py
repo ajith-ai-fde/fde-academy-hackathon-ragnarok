@@ -250,6 +250,7 @@ def test_narration_checks():
     assert guard.check_narration(ok.replace("Yes", "No"), d, "q", 2500, toks) == "yes_no_changed"
     assert guard.check_narration(ok + " See MC-2026/09.", d, "q", 2500, toks) == "banned_content"
     assert guard.check_narration(ok.replace("DigiLocker", "the app"), d, "q", 2500, toks) == "dropped_term"
+    assert guard.check_narration(ok.replace("LaneSure pays", "We pay"), d, "q", 2500, toks) is None
     assert guard.check_narration(ok + " Also see CL-26-0009999.", d, "q", 2500, toks) == "unsupported_id"
 
 
@@ -440,3 +441,26 @@ def test_mismatch_switch_off(monkeypatch):
     use(Fake(say("MISMATCH")))
     r = respond("Was CL-26-0002255 reported within the allowed time after the loss?", *EXEC)
     assert r.meta == {"mode": "local", "fallback": "mismatch_no_agent"}
+
+
+def test_paid_model_needs_opt_in_and_spend_cap(monkeypatch):
+    monkeypatch.setenv("LLM_CHAIN", "x/paid")
+    monkeypatch.setenv("LLM_ALLOW_PAID", "1")
+    use(Fake(say("ok")))
+    with pytest.raises(client.LLMUnavailable):          # opted in but no spend budget
+        client.chat([{"role": "user", "content": "hi"}])
+    monkeypatch.setenv("LLM_DAILY_USD", "0.00015")
+    f = use(Fake({"role": "assistant", "content": "ok"}, {"role": "assistant", "content": "ok"}))
+    f.script = [say("ok"), say("ok")]
+    orig = f.__call__
+
+    def costly(*a):
+        out = orig(*a)
+        out["usd"] = 0.0001
+        return out
+    client.set_transport(costly)
+    client.chat([{"role": "user", "content": "hi"}])
+    client.chat([{"role": "user", "content": "hi"}])
+    with pytest.raises(client.LLMUnavailable) as e:      # 0.0002 spent >= 0.00015 cap
+        client.chat([{"role": "user", "content": "hi"}])
+    assert e.value.reason == "daily_spend"

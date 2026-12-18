@@ -34,7 +34,7 @@ def check(session_key: str) -> str | None:
             return "daily_calls"
         if row[1] >= cfg.daily_tokens:
             return "daily_tokens"
-        if row[2] > cfg.daily_usd:
+        if row[2] > cfg.daily_usd or (cfg.daily_usd > 0 and row[2] >= cfg.daily_usd):
             return "daily_spend"
         now = time.time()
         k = _skey(session_key)
@@ -62,7 +62,7 @@ def can_call() -> str | None:
             return "daily_calls"
         if row[1] >= cfg.daily_tokens:
             return "daily_tokens"
-        if row[2] > cfg.daily_usd:
+        if row[2] > cfg.daily_usd or (cfg.daily_usd > 0 and row[2] >= cfg.daily_usd):
             return "daily_spend"
         return None
     except Exception:  # noqa: BLE001
