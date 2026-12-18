@@ -42,3 +42,17 @@ Environment: macOS workstation, Python 3.12 venv (uv), Tesseract 5.5.5. Index fi
 | 2C | Live https://lanesure-production.up.railway.app | /readyz ready (state_store sqlite, model_mode local). tests/test_deployed.py 4 passed. Official 106/110 in 29 s for 53 turns. Independent 47/47. |
 
 Disclosure: answering E7a (a manager asking for an SIU finding) runs app/restricted.py, which decrypts the SIU PDF in memory for a verified Claims Manager, with the password read from the IT export at request time. Neither the password nor the plaintext is stored, logged or indexed. This path ran during the local, Docker and live scorer runs. Rollback target: redeploy a previous Railway deployment from `railway deployment list`.
+
+### Wave 2B / 3A · 00:35 IST
+
+| Check | Actual result |
+|---|---|
+| `python -m pytest -q tests/` | 95 passed, 4 skipped. Includes tests/test_session.py (cookie flags, CSRF, origin, rate limit, rotation, idle expiry, sign-out revocation, fail-closed without state, state outside claims data), tests/test_privacy.py (DB SHA-256 unchanged after a session, no full phone or Aadhaar for an executive, restricted files never excerpted). |
+| `npm --prefix web run build` | tsc and Vite build passed. Output in app/static (CSS 386 kB, JS 732 kB before gzip). |
+| Browser check (agent-browser, local) | Sign-in, executive estimate for CL-26-0004802 (₹35,970, breakdown reconciles, clause C8 evidence opens), Pune daily trend (11 = SQL 2+2+2+5 over 12–18 Dec, zero days filled), guest policy answer "No" with N2 evidence, guest refused a claim with no chips, mobile at 390 px single column. Session survived a server restart. Screenshots in screenshots/. |
+| Defect found by the browser check | "How many losses were reported each day…" fell through to not_found because the count route required the word "claims". Fixed and regression-tested. |
+| `python scripts/stage.py --require-ui`, `railway up` | 159 files, 12.7 MB. Deployment 297fc79d-3934-4003-9685-76783018a615 SUCCESS at 00:32 IST. Previous deployment kept as rollback target. |
+| Live HTTPS session check | Guest session cookie set, /ui/ask answered, forged Origin gave 403. tests/test_deployed.py 4 passed. |
+| Live official suite → SCORECARD.md | 106/110 (43 of 44 handled). Only miss: E5 (recorded call not transcribed). |
+
+Not yet verified: voice input and speech on a real browser and microphone (headless browser has no microphone), Playwright suite (web/tests not written), password logins on the live site (AUTH_CONFIG set as a sealed variable; tested locally with the same code).
