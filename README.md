@@ -57,7 +57,7 @@ echo "OPENROUTER_API_KEY=..." >> app/.env      # never commit this file
 MODEL_MODE=llm python app/app.py
 ```
 
-Optional settings: `LLM_CHAIN` (comma-separated free models, tried in order), `LLM_TIMEOUT_S` (8), `LLM_DEADLINE_S` (20), `LLM_DAILY_CALLS` (900), `LLM_SESSION_PER_MIN` (20), `LLM_NARRATE` (1).
+Optional settings: `LLM_CHAIN` (comma-separated free models, tried in order), `LLM_TIMEOUT_S` (8), `LLM_DEADLINE_S` (20), `LLM_DAILY_CALLS` (900), `LLM_SESSION_PER_MIN` (20; 60 on the live service), `LLM_DAILY_USD` (0; paid models need it above 0 plus `LLM_ALLOW_PAID=1`), `LLM_REASONING` (off), `LLM_VERIFY_INTENT` (1), `LLM_NARRATE` (1).
 
 Check the scenarios in a second terminal:
 
