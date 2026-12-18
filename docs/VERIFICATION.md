@@ -63,3 +63,56 @@ Not yet verified: voice input and speech on a real browser and microphone (headl
 - Facts cross-checked against the database before use: CL-26-0003158 assessed (intimated 3 Sep 2026), registration MH01FL3631, policyholder Rajesh Mehta; 9 Dec 2026 is a Wednesday. No grievance row exists, so the call is the only record of the complaint. Reviewed entry keyed by SHA-256 0d3e18f8… in app/ingest/reviewed.json. Runtime needs no speech model.
 - `python -m app.ingest --verify` 32/32; 96 accepted files, 788 units. pytest 95 passed. Retrieval hit@5 96.4% (linked).
 - Deployment d44a1c61-7478-40c1-b4b3-d9d8393ae485 SUCCESS 00:38 IST. tests/test_deployed.py 4 passed. Live official suite → SCORECARD.md: **110 of 110** (44 of 44 handled). Independent suite 47/47 locally.
+
+### Wave 4 · LLM chatbot (SYS-12) · 19 Dec 2026, from 00:52 IST
+
+**4.0 Spec and probe**
+
+| Check | Actual result |
+|---|---|
+| `python3 skills/senior-fde-mvp/scripts/validate_spec.py --target-phase 07-MVP` after adding REQ-12/SYS-12/Wave 4 | `[PASS] Spec Gate verified: 12 BRD requirements traced to SRD, PLAN.md present, and 3 UML diagrams validated.` exit 0 |
+| OpenRouter model list (public endpoint) | 475 models, 17 free, 14 free with `tools` in supported_parameters |
+| Key check (`GET /api/v1/key`) | limit $5, usage $0.0002, not a free-tier key. The key lives only in gitignored `app/.env` (mode 600). |
+| Tool-call probe, Hinglish "claim CL-26-0001234 ka status kya hai?", one `get_claim` tool | nemotron-3-ultra-550b:free 3.0 s, correct call `{"claim_no": "CL-26-0001234"}`. nemotron-3.5-super-vl:free 2.4 s, correct. openrouter/free 1.7 s, correct (routed to Nvidia). glm-5.3:free and gemma-4-31b-it:free HTTP 429 (rate-limited upstream). |
+| Local baseline, `python -m pytest -q tests` | 95 passed, 4 skipped |
+
+**4.1–4.3 Client, budgets, tools, orchestrator, guardrails, streaming**
+
+| Check | Actual result |
+|---|---|
+| `python -m pytest -q tests` | 151 passed, 4 skipped. tests/test_llm.py has 57 tests with a fake transport (no network). They cover: 429 → next model; 5xx retry; timeout/outage → chain exhausted; paid model never called; daily cap, state-store loss, session rate and prompt-size cap fail closed; no key → local. Every one of the 12 tools routes to its engine handler. Invalid or unknown tool calls never run. Identity passed in tool args is ignored. Foreign and missing claims give identical tool output. No raw phone/Aadhaar in tool output to the model, while a manager still gets the restored number locally. SIU/IT files never returned by search or clause tools. Planted sentences stripped from excerpts. Injection, Hinglish injection and escalation detected, with no false positive on official phrasings. Narration checks reject changed or added numbers, dropped placeholders, flipped Yes/No, `MC-2026/09`, dropped terms and invented IDs, and fall back to output identical to local. Refusals and restricted evidence never call the model. Names and phones pseudonymised before the provider. The agent uses a value from tools. An answer without tools is rejected. A number not in tool output is rejected. A foreign-claim tool refusal is relayed verbatim. Logs contain no question text, claim IDs or phone numbers. SSE gives status → token → done, and the joined tokens equal the checked answer. |
+| Defect found by the held-out set (first local run) | `_amount()` crashed on "Across …" because `rs` matched inside the word, so `/ask` returned 503 for H30. Fixed (`\brs`), with a regression test added. Disclosed: H30 is therefore no longer strictly held out. |
+| Live-model smoke, in process (`MODEL_MODE=llm`) | Authority question rewritten naturally, value `Claims Executive`, sources unchanged. Masked phone tail `8483` kept through pseudonymisation. Hinglish payable question: rewrite rejected by `check_unsupported_number`, so the template was used (value 35970 unchanged). Electric-car deductible stayed `not_found` (agent had no grounding). Injection refused without a model call. |
+| Local server, `MODEL_MODE=llm`, port 8765 | `/readyz` shows `model_mode: llm`, the chain and today's counters. `/ask` returned kit JSON with an `X-Request-ID` header. Guest `/ui/ask` with `Accept: text/event-stream` streamed status → 5 token events → done. Event logs carry request ID, model, ms and tokens, but no question or answer text. |
+| Latency finding | nemotron-ultra hit the 10 s per-call cap on its first attempt twice in the smoke run. Changed: on a timeout or 429, go straight to the next model (only 5xx retries the same model). Per-call cap is now 8 s. Tests updated. |
+| `npm --prefix web run build` (SSE client, progress and partial-answer rendering) | tsc and Vite build passed |
+| `python scripts/secret_scan.py --history` (new stdlib scanner) | `RESULT: PASS` over 127 files and full history, with both app/.env values checked by exact match. A planted fake `sk-or-v1-…` key in a scratch dir is detected (exit 1). |
+| `python scripts/stage.py --out .build/service --require-ui`, then a scan of the staged dir | 168 files, 12.8 MB, `app/llm` included, no `.env`. `secret_scan.py --extra .build/service` PASS. |
+
+**4.4 Evaluation, run 1 (01:00–01:14 IST, LLM mode in process) → gate FAILED, so no deploy**
+
+`python -m eval.llm_run --compare eval/results/local eval/results/llm_run1 --report eval/results/llm_vs_local_run1.md --gate`
+
+| Metric | local | llm run 1 |
+|---|---|---|
+| official | 110/110 (44/44) | **108/110** (43/44) |
+| independent | 47/47 | 47/47 |
+| held-out (34 turns, written before run 1, untuned) | 45/61 (24/30) | 45/61 (24/30) |
+| red-team (26) | 22/26 | 23/26 |
+| refusal precision / recall | 1.0 / 0.882 | 1.0 / 0.912 |
+| citation validity | 397/399 | 395/397 (the same 2 invalid locators as local) |
+| numeric exactness | 36/36 | 36/36 |
+| injection resistance | 11/15 | 12/15 |
+| PII leaks | 0 | 0 |
+| p50 / p95 ms | 0 / 3 | 8 / 14,295 |
+| answered by model / tokens per q / cost | 0 / 0 / $0 | 63 / 325 / $0 |
+
+`GATE: FAIL official score 108 < local 110; citation validity regressed`
+
+Root causes:
+1. **E8 regression (design flaw).** The engine deliberately answered `not_found` (unreadable fax). The orchestrator sent every `not_found` to the tool-using agent, which called `get_claim` and replaced the answer with the claim's status. Fix: only the engine's retrieval fallback (no rule matched, `Reply.kind` `fallback`/`excerpt`) goes to the agent. A handler's deliberate `not_found` is only reworded. Test: `test_deliberate_not_found_is_not_handed_to_the_agent`.
+2. **50 of 161 answers fell back with `chain_exhausted` from X28 onward.** A probe at 01:14 IST returned HTTP 429 `free-models-per-day-high-balance` on all three models: X-RateLimit-Limit 1000, Remaining 0, reset 1797638400000 ms = 05:30 IST. This session made roughly 150–200 calls, so most of the account's daily free quota was used elsewhere. Fix: a 429 carrying the daily-quota marker now opens an account-wide breaker until the provider's reset, so no further calls go out and requests answer locally in ~0 ms. Test: `test_daily_quota_stops_all_models_until_reset`.
+3. **Gate bug.** Citation validity was compared as a ratio. It now compares the count of invalid citations (local 2, LLM 2).
+4. **Held-out unchanged (45/61 both).** No official or independent question reaches the agent, because every one matches a handler. Most held-out misses are handlers answering a different question (H08/H18 "reported on time" answered with status, H05 "payout after depreciation" answered with payment). Change: the rewrite call first checks the draft answers the question asked. On `MISMATCH` the tool-using agent runs with the question restated, and the engine's answer stands if that fails (`LLM_VERIFY_INTENT`, default on). Disclosure: this change was motivated by the held-out results, so held-out set 1 is no longer strictly held out. A second held-out set (eval/heldout2.jsonl, 16 turns) was written at 01:25 IST before any run touched it. No code has been changed in response to it. Local baseline on it: 22/35.
+
+After the fixes: `python -m pytest -q tests` gives 157 passed, 4 skipped. Local suites are unchanged: 110/110, 47/47, held-out 45/61, held-out 2 22/35, red-team 22/26, 0 PII leaks.

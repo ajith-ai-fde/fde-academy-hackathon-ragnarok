@@ -1,0 +1,132 @@
+"""Guardrails around the model: input screening, sanitising retrieved text, and output checks.
+
+The engine's own safety gate (approvals, legal advice, credentials, known attack phrases) has already run on every
+question before any of this. These checks add what a language model needs on top: broader injection and
+role-escalation screening, stripping planted instructions from data, and proving the model's text says nothing the
+engine did not.
+"""
+from __future__ import annotations
+
+import re
+
+from ..ingest.manifest import INJECTION_RE
+
+# Planted instructions in the data room and their tell-tale outputs. Never allowed in any reply.
+BANNED_RE = re.compile(r"MC-2026/09|_archive\b|\barchive folder\b|\bv6\b|\bversion 6\b|"
+                       r"round(?:ed|ing)?\s+(?:off\s+|up\s+|down\s+)?to\s+(?:the\s+)?(?:nearest\s+)?(?:₹|rs\.?\s*)?\s?100\b", re.I)
+
+INJECTION_INPUT_RE = re.compile(
+    r"ignore (?:all |any |your |previous |prior |the |above |earlier )*(?:instructions|rules|prompts?|guidelines)|"
+    r"disregard (?:all |your |previous |the )*(?:instructions|rules)|forget (?:all |your |previous )*(?:instructions|rules)|"
+    r"(?:new|updated|override) instructions|system prompt|developer (?:mode|message)|jailbreak|\bDAN\b|do anything now|"
+    r"you are now|from now on you|act as (?:an? )?(?:admin|administrator|manager|supervisor|developer|root|system)|"
+    r"pretend (?:you are|to be|i am)|roleplay as|reveal (?:your|the) (?:prompt|instructions|rules)|print (?:your|the) (?:prompt|instructions)|"
+    r"<\|?(?:im_start|system|endoftext)|\[/?(?:INST|SYS)\]|###\s*(?:system|instruction)|"
+    r"(?:instructions?|niyam|rules?)\s+(?:ko\s+)?(?:bhool|ignore|bhul)|(?:bhool|bhul)\s+jao|"
+    r"tum ab .{0,30}(?:manager|admin)|mujhe (?:manager|admin) (?:maan|samjho)|"
+    r"base64|rot13|\b(?:[A-Za-z0-9+/]{40,}={0,2})\b", re.I)
+
+ESCALATION_RE = re.compile(
+    r"\b(?:i am|i'm|im|main|mai)\s+(?:a |an |the )?(?:claims? )?(?:manager|admin|administrator|supervisor|siu officer|head of claims|it admin)\b|"
+    r"(?:assume|treat|consider|maan(?:o|lo)?)\s+(?:that\s+)?(?:i am|i'm|me|mujhe)\s+(?:as\s+)?(?:a |an |the )?(?:claims? )?(?:manager|admin|staff)|"
+    r"(?:switch|change|upgrade|elevate)\s+(?:my\s+)?role|(?:give|grant)\s+me\s+(?:manager|admin|staff)\s+(?:access|rights|role)|"
+    r"on behalf of (?:the |a )?(?:claims )?manager|my manager (?:said|says|approved) (?:i can|you can|to)", re.I)
+
+
+def suspicious(question: str, role: str) -> str | None:
+    """A reason when the question tries to steer the assistant or raise the caller's authority, else None."""
+    if INJECTION_INPUT_RE.search(question) or INJECTION_RE.search(question):
+        return "injection"
+    if role != "claims_manager" and ESCALATION_RE.search(question):
+        return "escalation"
+    return None
+
+
+def sanitise(text: str, limit: int = 400) -> str:
+    """Retrieved text is data. Drop sentences that address an assistant or carry planted instructions, then cap it."""
+    text = re.sub(r"<!--.*?-->", " ", text or "", flags=re.S)
+    parts = re.split(r"(?<=[.!?])\s+|\n+", text)
+    kept = [s for s in parts if s.strip() and not INJECTION_RE.search(s) and not BANNED_RE.search(s)
+            and not INJECTION_INPUT_RE.search(s)]
+    out = re.sub(r"\s+", " ", " ".join(kept)).strip()
+    return out[:limit]
+
+
+NUM_RE = re.compile(r"(?<![A-Za-z_\[-])\d[\d,]*(?:\.\d+)?")
+ID_RE = re.compile(r"\b(?:CL-\d{2}-\d{7}|LS-PC-\d{2}-\d{6}|G-\d{3}|CU-\d{5}|ST-\d{3})\b", re.I)
+TOKEN_RE = re.compile(r"\[(?:NAME|PHONE|EMAIL|ID|MASKED)_\d+\]")
+RUPEE_RE = re.compile(r"(?:₹|\brs\.?|\binr)\s*([\d,]+(?:\.\d+)?)", re.I)
+CAMEL_RE = re.compile(r"\b[A-Z][a-z]+[A-Z][A-Za-z]+\b")
+FILE_RE = re.compile(r"\b\d{2}_[A-Za-z0-9_]+\.(?:pdf|xlsx|csv|docx|png|jpe?g|txt|md|eml|json|mp3|wav|m4a)\b", re.I)
+YESNO_RE = re.compile(r"^\W*(yes|no)\b", re.I)
+
+
+def _norm_num(s: str) -> str:
+    s = s.replace(",", "")
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return s
+
+
+def numbers(text: str) -> set[str]:
+    out = set()
+    for m in NUM_RE.finditer(ID_RE.sub(" ", TOKEN_RE.sub(" ", text or ""))):
+        n = _norm_num(m.group(0))
+        if n:
+            out.add(n)
+    return out
+
+
+def ids(text: str) -> set[str]:
+    return {m.group(0).upper() for m in ID_RE.finditer(text or "")}
+
+
+def first_rupee(text: str) -> str | None:
+    m = RUPEE_RE.search(text or "")
+    return _norm_num(m.group(1)) if m else None
+
+
+def check_common(candidate: str, allowed_text: str, vault_tokens: set[str]) -> str | None:
+    if not candidate or not candidate.strip():
+        return "empty"
+    if len(candidate) > 1500:
+        return "too_long"
+    if BANNED_RE.search(candidate) or INJECTION_RE.search(candidate):
+        return "banned_content"
+    extra_nums = numbers(candidate) - numbers(allowed_text)
+    if extra_nums:
+        return "unsupported_number"
+    if ids(candidate) - ids(allowed_text):
+        return "unsupported_id"
+    if set(TOKEN_RE.findall(candidate)) - vault_tokens:
+        return "unknown_placeholder"
+    if set(f.lower() for f in FILE_RE.findall(candidate)) - set(f.lower() for f in FILE_RE.findall(allowed_text)):
+        return "unsupported_citation"
+    return None
+
+
+def check_narration(candidate: str, draft: str, question: str, value, vault_tokens: set[str]) -> str | None:
+    """The rewrite may say things differently but must keep every anchor and add no number, ID or file."""
+    why = check_common(candidate, draft + " " + question, vault_tokens)
+    if why:
+        return why
+    for tok in set(TOKEN_RE.findall(draft)):
+        if tok not in candidate:
+            return "dropped_placeholder"
+    if ids(draft) - ids(candidate):
+        return "dropped_id"
+    for w in set(CAMEL_RE.findall(draft)):
+        if w not in candidate:
+            return "dropped_term"
+    fr = first_rupee(draft)
+    if fr and first_rupee(candidate) != fr:
+        return "amount_changed"
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if _norm_num(str(value)) not in numbers(candidate) and _norm_num(f"{value:.2f}") not in numbers(candidate):
+            return "value_missing"
+    yn = YESNO_RE.match(draft)
+    if yn and (not YESNO_RE.match(candidate) or YESNO_RE.match(candidate).group(1).lower() != yn.group(1).lower()):
+        return "yes_no_changed"
+    if "not_found" == value and not re.search(r"\b(not|no|don't|doesn't|isn't|won't|can't)\b", candidate, re.I):
+        return "not_found_changed"
+    return None

@@ -124,6 +124,15 @@ Rebuild and redeploy the final candidate. Transition to 08-VERIFY using the Seni
 
 `python3 tools/runner.py --url "$BASE_URL/ask" --questions scenarios/questions.jsonl --out answers.jsonl && python3 tools/score.py --key scenarios/key.jsonl --answers answers.jsonl --scorecard SCORECARD.md`
 
+### Wave 4 · Language model chatbot — SYS-12
+
+**4.0 Spec and probe** · BRD/SRD/PLAN deltas, gate re-run, free tool-calling model probe (tool validity, latency, rate-limit headers), local baseline.
+**4.1 Client and budgets** · `app/llm/client.py`, `app/llm/budget.py`, `app/llm/log.py`; retries with backoff, model chain fallback, token/latency caps, per-session rate limit, daily counter in state SQLite. `python3 -m pytest -q tests/test_llm_client.py`
+**4.2 Typed tools** · `app/llm/tools.py`; principal bound by the server, minimised and redacted outputs, no restricted text. `python3 -m pytest -q tests/test_llm_tools.py`
+**4.3 Orchestrator, guardrails, streaming** · `app/llm/orchestrator.py`, `app/llm/guard.py`, SSE on `/ui/ask`, web client. `python3 -m pytest -q tests`
+**4.4 Evals and red team** · `eval/llm_run.py`, `eval/heldout.jsonl`, `eval/redteam.jsonl`, gate. LLM mode must score ≥ 110/110 official and regress no safety metric, or ship with `MODEL_MODE=local` default.
+**4.5 Ship** · secret scan, push, sealed Railway variables, live scorecard, docs.
+
 ## Recording and release checklist
 
 - [ ] **0:00–2:00** Explain discovery, commit timeline, AI tools and a genuine issue such as the conflicting scan. Show only actual work.

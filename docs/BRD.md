@@ -26,6 +26,7 @@ Customers inspect their own records. A verified delegate has narrowly limited ac
 | REQ-09 | Accept speech, show the transcript and speak the safe result with sources visible. |
 | REQ-10 | Serve the published question contract within free allowances during provider outages. |
 | REQ-11 | Measure accuracy, retrieval, safety, latency and cost reproducibly. |
+| REQ-12 | Converse naturally through a language model that calls the deterministic engines as tools, without lowering accuracy or safety, and fall back to the local engine automatically. |
 
 ## Deferred work and risks
 Defer actual approvals, record changes, legal advice, unrestricted uploads, production enrollment and live insurer integrations. Use only synthetic records. Ambiguous evidence requires review. Model quotas require a local answer path. Public test identities cannot establish real customer identity.

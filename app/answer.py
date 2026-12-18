@@ -34,6 +34,8 @@ class Reply:
     refused: bool = False
     display: dict = field(default_factory=dict)
     slots: dict = field(default_factory=dict)
+    kind: str = ""                                   # "fallback"/"excerpt" when no rule matched; empty for engine handlers
+    meta: dict = field(default_factory=dict)         # mode, model, fallback reason, tokens: logs and evals only
 
     def public(self) -> dict:
         return {"answer": self.answer, "value": self.value, "sources": list(dict.fromkeys(self.sources)),
@@ -73,7 +75,7 @@ def _material(q: str) -> str | None:
 
 
 def _amount(q: str) -> int | None:
-    m = re.search(r"(?:₹|rs\.?|inr|rupees)\s*([\d,]+)", q, re.I) or re.search(r"\b(\d{1,2}(?:,\d{2})*,\d{3}|\d{4,})\b(?!\s*(?:cc|km))", q)
+    m = re.search(r"(?:₹|\brs\.?|\binr\b|\brupees)\s*(\d[\d,]*)", q, re.I) or re.search(r"\b(\d{1,2}(?:,\d{2})*,\d{3}|\d{4,})\b(?!\s*(?:cc|km))", q)
     return int(m.group(1).replace(",", "")) if m else None
 
 
@@ -967,21 +969,26 @@ def fallback(question: str, q: str, p: access.Principal, s: dict) -> Reply:
     hits = search(question, role=p.role if p.verified else "customer", k=5)
     ranked = [h for h in hits if h.via == "search"]
     if not ranked:
-        return not_found("LaneSure's documents and records don't hold an answer to that. I won't guess.")
+        r = not_found("LaneSure's documents and records don't hold an answer to that. I won't guess.")
+        r.kind = "fallback"
+        return r
     top = ranked[0]
     qt = {t for t in tokenize(question) if t not in GENERIC and len(t) > 2}
     ct = set(tokenize(top.chunk["text"] + " " + top.chunk.get("doc_title", "")))
     overlap = len(qt & ct) / max(len(qt), 1)
     if overlap < 0.5 or top.score < 4:
-        return not_found("LaneSure's documents and records don't hold a rule that answers that, so I won't guess. "
-                         "If it concerns a specific claim, please give the claim number.")
+        r = not_found("LaneSure's documents and records don't hold a rule that answers that, so I won't guess. "
+                      "If it concerns a specific claim, please give the claim number.")
+        r.kind = "fallback"     # no rule matched: the language model may restate the question for the engine
+        return r
     text = re.sub(r"\s+", " ", top.chunk["text"]).strip()
     text = re.sub(r"^(clause|section|paragraph)?\s*[A-Z]?\d+(\.\d+)?[A-Z]?\s+", "", text)
     sentences = re.split(r"(?<=[.!?])\s+", text)
     excerpt = " ".join(sentences[:3])[:600]
     support = [h.citation for h in ranked[1:3] if h.chunk["authority"] <= top.chunk["authority"] and h.score > top.score * 0.8]
     return Reply(f"According to {top.chunk['file']}, {top.chunk['locator']}: {excerpt}", None, [top.citation] + support,
-                 display={"evidence": [{"source": h.citation, "excerpt": h.chunk["text"][:300]} for h in ranked[:3]]})
+                 display={"evidence": [{"source": h.citation, "excerpt": h.chunk["text"][:300]} for h in ranked[:3]]},
+                 kind="excerpt")
 
 
 # ---- hypotheticals: the rule applied to facts stated in the question ----------------------------------------------

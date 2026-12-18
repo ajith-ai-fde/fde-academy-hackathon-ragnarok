@@ -79,6 +79,8 @@ export default function ClaimsChat({profile, onSignOut, onExpired}: {profile: Pr
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState('');
+  const [partial, setPartial] = useState('');
   const [conversation, setConversation] = useState(newConversationId);
   const [evidence, setEvidence] = useState<{turn: number; index: number} | null>(null);
   const [showCalc, setShowCalc] = useState<Record<number, boolean>>({});
@@ -113,7 +115,12 @@ export default function ClaimsChat({profile, onSignOut, onExpired}: {profile: Pr
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     try {
-      const result = await ask(question, conversation, ctrl.signal);
+      setStatus('');
+      setPartial('');
+      const result = await ask(question, conversation, ctrl.signal, {
+        onStatus: s => setStatus(s),
+        onToken: s => setPartial(x => x + s),
+      });
       const id = nextId.current++;
       setTurns(t => [...t, {id, kind: 'answer', result, question}]);
       if (viaVoice && !result.refused) {
@@ -132,6 +139,8 @@ export default function ClaimsChat({profile, onSignOut, onExpired}: {profile: Pr
       }
     } finally {
       setPending(false);
+      setStatus('');
+      setPartial('');
       abortRef.current = null;
       lastViaVoice.current = false;
     }
@@ -304,7 +313,12 @@ export default function ClaimsChat({profile, onSignOut, onExpired}: {profile: Pr
                     </ChatMessage>
                   );
                 })}
-                {pending && <ChatSystemMessage>Checking LaneSure's records…</ChatSystemMessage>}
+                {pending && partial && (
+                  <ChatMessage sender="assistant" avatar={<Avatar name="LaneSure" size="md" />}>
+                    <ChatMessageBubble variant="ghost" width="100%"><div className="ls-answer-text" aria-live="polite">{partial}</div></ChatMessageBubble>
+                  </ChatMessage>
+                )}
+                {pending && !partial && <ChatSystemMessage>{status ? `${status}…` : "Checking LaneSure's records…"}</ChatSystemMessage>}
               </ChatMessageList>
             ) : null}
           </ChatLayout>

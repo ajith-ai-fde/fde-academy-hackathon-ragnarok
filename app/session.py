@@ -22,11 +22,13 @@ import time
 from typing import Literal
 
 from fastapi import APIRouter, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import access, config, repository as repo, state_store
-from .answer import answer
+import queue
+
+from . import access, config, obs, repository as repo, state_store
+from .llm.orchestrator import respond
 from .contracts import UiAsk
 
 log = logging.getLogger("lanesure")
@@ -225,25 +227,72 @@ def ui_ask(body: UiAsk, request: Request):
             con.close()
         if hit:
             return JSONResponse(json.loads(hit[0]), headers={"Cache-Control": "no-store"})
-    try:
-        r = answer(q, s["principal"], s["role"], body.conversation_id, session=s["key"])
-    except Exception:  # noqa: BLE001
-        log.exception("ui ask failed")
-        return JSONResponse(status_code=503, content={"detail": "The service is temporarily unavailable. Please try again."})
-    out = r.public()
-    display = {k: v for k, v in (r.display or {}).items() if k in ("choices", "breakdown", "trend")}
-    if not r.refused:
-        display["evidence"] = evidence_for(r.sources, s)
-    if display:
-        out["display"] = display
-    if con:
-        con = state_store.connect()
-        if con:
+    stream = "text/event-stream" in (request.headers.get("accept") or "")
+    rid = obs.new_request()
+
+    def compute(progress=None) -> dict:
+        r = respond(q, s["principal"], s["role"], body.conversation_id, session=s["key"], progress=progress)
+        out = r.public()
+        display = {k: v for k, v in (r.display or {}).items() if k in ("choices", "breakdown", "trend")}
+        if not r.refused:
+            display["evidence"] = evidence_for(r.sources, s)
+        if display:
+            out["display"] = display
+        out["mode"] = (r.meta or {}).get("mode", "local")
+        m = r.meta or {}
+        obs.event("ask", path="/ui/ask", role=s["role"], refused=r.refused, value_set=r.value is not None,
+                  sources=len(r.sources), mode=m.get("mode"), route=m.get("route"), fallback=m.get("fallback") or m.get("reason"),
+                  model=m.get("model"))
+        c2 = state_store.connect()
+        if c2:
             try:
-                con.execute("INSERT OR REPLACE INTO dedup (k, exp, body) VALUES (?, ?, ?)", (dkey, time.time() + DEDUP_S, json.dumps(out)))
+                c2.execute("INSERT OR REPLACE INTO dedup (k, exp, body) VALUES (?, ?, ?)", (dkey, time.time() + DEDUP_S, json.dumps(out)))
             finally:
-                con.close()
-    return JSONResponse(out, headers={"Cache-Control": "no-store"})
+                c2.close()
+        return out
+
+    if not stream:
+        try:
+            out = compute()
+        except Exception:  # noqa: BLE001
+            log.exception("ui ask failed")
+            return JSONResponse(status_code=503, content={"detail": "The service is temporarily unavailable. Please try again."})
+        return JSONResponse(out, headers={"Cache-Control": "no-store", "X-Request-ID": rid})
+
+    # Server-sent events: progress while tools run, then the checked answer in chunks, then the full payload.
+    # The answer is released only after the output checks pass, so no unchecked model text ever reaches the page.
+    events: queue.Queue = queue.Queue()
+
+    def work():
+        obs._rid.set(rid)
+        try:
+            events.put(("done", compute(lambda text: events.put(("status", {"text": text})))))
+        except Exception:  # noqa: BLE001
+            log.exception("ui ask failed")
+            events.put(("error", {"detail": "The service is temporarily unavailable. Please try again."}))
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def sse():
+        yield "event: status\ndata: " + json.dumps({"text": "Reading your question"}) + "\n\n"
+        while True:
+            try:
+                kind, data = events.get(timeout=60)
+            except queue.Empty:
+                yield "event: error\ndata: " + json.dumps({"detail": "timed out"}) + "\n\n"
+                return
+            if kind == "status":
+                yield "event: status\ndata: " + json.dumps(data) + "\n\n"
+                continue
+            if kind == "done":
+                words = data.get("answer", "").split(" ")
+                for i in range(0, len(words), 6):
+                    yield "event: token\ndata: " + json.dumps({"text": " ".join(words[i:i + 6]) + (" " if i + 6 < len(words) else "")}) + "\n\n"
+            yield f"event: {kind}\ndata: " + json.dumps(data) + "\n\n"
+            return
+
+    return StreamingResponse(sse(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no", "X-Request-ID": rid})
 
 
 # ---- evidence panel -----------------------------------------------------------------------------------------------

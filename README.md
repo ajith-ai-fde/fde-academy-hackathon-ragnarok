@@ -21,23 +21,26 @@ A claims-desk assistant for LaneSure General Insurance (fictional). Customers, c
 
 ```mermaid
 flowchart LR
-  C([Customer]) & E([Claims executive]) & M([Claims manager]) --> API["POST /ask<br/>(kit contract)"]
-  U([Signed-in browser]) --> UI["Chat UI + voice<br/>POST /ui/ask"]
-  API & UI --> Gate["Identity and scope check<br/>role, ownership, delegation"]
-  Gate --> Intent["Typed intent and slots<br/>English + Hinglish, follow-ups"]
-  Intent --> DB[("Claims DB<br/>SQLite, read-only")]
-  Intent --> Search["Hybrid retrieval<br/>BM25 + metadata filters + link following"]
-  Index[("Evidence index<br/>clause-level chunks with<br/>version, dates, status, authority")] --> Search
-  Files["107 data-room files<br/>PDF, scans, DOCX, XLSX, CSV, WAV, images"] --> Ingest["Offline ingest<br/>parse, OCR, reviewed transcriptions,<br/>quarantine"] --> Index
-  DB --> Rules["Rule engine<br/>Decimal arithmetic, dated rules"]
-  Search --> Rules
-  Rules --> Check["Evidence binding + redaction"]
-  Check --> Out["answer, value, sources, refused"]
+  C([Customer]) & E([Claims executive]) & M([Claims manager]) --> API["POST /ask<br/>(kit contract, JSON)"]
+  U([Signed-in browser]) --> UI["Chat UI + voice<br/>POST /ui/ask (SSE stream)"]
+  API & UI --> Gate["Identity and scope check<br/>role, ownership, delegation<br/>+ safety gate"]
+  Gate --> Engine["Deterministic engine<br/>intents, rules, Decimal maths,<br/>read-only SQL, BM25 retrieval"]
+  Engine -->|refusal or restricted| Out
+  Engine -->|matched| Narrate["LLM rewrite<br/>pseudonymised facts, no tools"]
+  Engine -->|no rule matched| Agent["LLM tool calling<br/>12 typed tools, ≤3 rounds"]
+  Agent -->|tools call the engine<br/>with the server's principal| Engine
+  Narrate & Agent --> Check["Output checks<br/>numbers, IDs, placeholders,<br/>citations, planted text, PII"]
+  Check -->|pass| Out["answer, value, sources, refused"]
+  Check -->|fail, timeout, 429,<br/>budget| Engine
+  Files["107 data-room files"] --> Ingest["Offline ingest<br/>parse, OCR, reviewed transcriptions"] --> Index[("Evidence index<br/>788 cited units")] --> Engine
+  DB[("Claims DB<br/>SQLite, read-only")] --> Engine
 ```
 
-- **One answer engine, two entry points.** The kit's synthetic `POST /ask` and the signed-in web UI call the same function, so they always agree.
-- **Deterministic first.** Amounts, deadlines, authority and garage status come from reviewed rule tables and bound SQL templates, not from a language model. Nothing generates SQL. The database connection is opened read-only with `query_only` on.
-- **Every citation is real.** Sources are attached from the evidence the decision actually used, as `file, clause` pairs. A missing or unreadable document gives `not_found`, never a guess.
+- **Deterministic first, language model on top.** The engine answers every question first. That answer is the fallback and the source of truth. A matched answer is rewritten by the model so it reads naturally. A question the engine can't match goes to the model with typed tools, and the model restates or decomposes it for the engine. `value`, `sources` and `refused` always come from the engine or tool results, never from model text.
+- **Checked before anyone sees it.** Every number, claim/policy/garage ID, file name and placeholder in the model's text must appear in the engine or tool output. Planted instructions (`MC-2026/09`, archive/v6 preference, ₹100 rounding) are blocked. Masking is reapplied. Any failure returns the engine's own answer.
+- **Nothing sensitive leaves the service.** Names, phones, emails and Aadhaar numbers become placeholders such as `[PHONE_1]` before any model call and are restored locally afterwards, still masked by role. Refusals and restricted evidence (SIU summaries, IT export) never reach the model.
+- **Fails closed to local.** Free OpenRouter models only, in a fallback chain. Wall-clock deadlines, per-session and daily budgets are kept in the `/state` SQLite. A timeout, rate limit, outage, invalid tool call or exhausted budget gives the local answer. `MODEL_MODE=local` switches the model off entirely.
+- **Every citation is real.** Sources are the `file, clause` pairs the decision used. A missing or unreadable document gives `not_found`, never a guess.
 
 ## Run it on your laptop
 
@@ -47,11 +50,29 @@ pip install -r app/requirements.txt
 python app/app.py                   # serves http://127.0.0.1:8000/ask and /docs
 ```
 
-No API key is needed: the default `MODEL_MODE=local` answers every question from the documents and database. Check the scenarios in a second terminal:
+No API key is needed: the default `MODEL_MODE=local` answers every question from the documents and database. To turn on the language model, put a free OpenRouter key in `app/.env` (gitignored) and switch the mode:
+
+```bash
+echo "OPENROUTER_API_KEY=..." >> app/.env      # never commit this file
+MODEL_MODE=llm python app/app.py
+```
+
+Optional settings: `LLM_CHAIN` (comma-separated free models, tried in order), `LLM_TIMEOUT_S` (8), `LLM_DEADLINE_S` (20), `LLM_DAILY_CALLS` (900), `LLM_SESSION_PER_MIN` (20), `LLM_NARRATE` (1).
+
+Check the scenarios in a second terminal:
 
 ```bash
 python tools/runner.py --url http://127.0.0.1:8000/ask --questions scenarios/questions.jsonl --out answers.jsonl
 python tools/score.py --scorecard SCORECARD.md
+```
+
+Compare local and LLM mode on all four suites (official, independent, held-out, red-team), with the deploy gate:
+
+```bash
+python -m eval.llm_run --mode local --out eval/results/local
+python -m eval.llm_run --mode llm --out eval/results/llm
+python -m eval.llm_run --compare eval/results/local eval/results/llm --report eval/results/llm_vs_local.md --gate
+python scripts/secret_scan.py --history       # before every push
 ```
 
 Developer tests and the build guide are in [mvp/README.md](mvp/README.md).
@@ -76,7 +97,7 @@ Details: [EVALUATION.md](EVALUATION.md) · product brief: [PRD.md](PRD.md) · de
 - **Backend:** Python 3.12, FastAPI, Uvicorn, sqlite3 (read-only), `decimal`, pypdf, pdfplumber, pypdfium2, openpyxl, rank-bm25, Tesseract OCR
 - **Frontend:** React, TypeScript, Vite, [Astryx](https://github.com/meta/astryx) components in a white-and-green LaneSure theme, browser Web Speech API for voice
 - **Hosting:** Railway (Cloud Run as fallback)
-- **Models:** none needed for answers. An optional free OpenRouter model is behind `MODEL_MODE=free` and off by default
+- **Models:** free OpenRouter models with tool calling (`nvidia/nemotron-3-ultra-550b-a55b:free`, then `nvidia/nemotron-3.5-super-vl:free`, then `openrouter/free`) through the `openai` SDK, behind `MODEL_MODE=llm`. `MODEL_MODE=local` needs no model at all
 - **AI coding tools:** Claude Code (Claude Opus 5.5) with the Senior FDE skill workflow
 
 ---
