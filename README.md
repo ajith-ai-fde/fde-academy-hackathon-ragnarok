@@ -6,8 +6,8 @@ A claims-desk assistant for LaneSure General Insurance (fictional). Customers, c
 
 | | |
 |---|---|
-| Live assistant | _Pending first Railway release_: `https://<railway-domain>/ask`, try it at `https://<railway-domain>/docs` |
-| Web app | _Pending_: `https://<railway-domain>/`, a signed-in chat with evidence panel and voice |
+| Live assistant | `https://lanesure-production.up.railway.app/ask` (kit contract), try it at [https://lanesure-production.up.railway.app/docs](https://lanesure-production.up.railway.app/docs) |
+| Web app | [https://lanesure-production.up.railway.app](https://lanesure-production.up.railway.app): white and green Astryx chat with evidence panel, calculation, trend chart and voice. "Continue as guest" for policy questions; customer and staff demo logins are issued privately. |
 | Video walkthrough | _Pending_ (8–10 minutes, see [hackathon/VIDEO.md](hackathon/VIDEO.md)) |
 | Team | Ajith Kumar ([@ajith-ai-fde](https://github.com/ajith-ai-fde)) |
 
@@ -62,12 +62,12 @@ Railway is the primary host: one service built from the kit's `Dockerfile`, one 
 
 ## Results
 
-| Test | Result |
-|---|---|
-| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | _Pending live run_ |
-| Own regression questions in `eval/` (48 turns) | _Pending_ |
-| Retrieval recall@5 on `eval/retrieval.jsonl` (28 questions) | _Pending_ |
-| Unit tests (repository, access, assessment) | 35 passed (local, 18 Dec 2026) |
+| Test | Kit starter (LLM_MOCK) | LaneSure |
+|---|---|---|
+| RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | 0 of 110 | **106 of 110** (live URL; only E5, the recorded call, is missed) |
+| Own regression questions in `eval/` (47 scored turns) | 0 of 47 | 47 of 47 (tuned on this set, so no longer held out) |
+| Retrieval hit@5 on `eval/retrieval.jsonl` (28 questions) | 71.4% (plain BM25) | 89.3% (synonyms, filters, rerank, links); audio misses remain |
+| Automated tests (`python -m pytest -q tests/`) | none | 95 passed, 4 deployed-only skipped locally; deployed tests 4 of 4 on the live URL |
 
 Details: [EVALUATION.md](EVALUATION.md) · product brief: [PRD.md](PRD.md) · decisions: [DECISIONS.md](DECISIONS.md) · engineering record: [docs/](docs/).
 
