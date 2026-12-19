@@ -4,7 +4,7 @@ Maps [hackathon/VIDEO.md](../hackathon/VIDEO.md) to what this repository can sho
 
 **Before recording**
 
-1. The live URL serves commit `7065b79` with `MODEL_MODE=local` (see *Release status* in [HANDOFF.md](HANDOFF.md)), so every figure in `EVALUATION.md` and the retrieval numbers you quote describe the build on screen. The model layer is switched off live; say so, and say why (Decision 9: credit eligibility could not be shown).
+1. The live URL serves commit `a92324e` with `MODEL_MODE=llm` (see *Release status* in [HANDOFF.md](HANDOFF.md)), so the figures in `EVALUATION.md` and the retrieval numbers you quote describe the build on screen. The model layer is on live on a paid chain with a $2/day cap; say so, and say that credit eligibility is still open (Decision 9).
 2. Rehearse voice once in a real browser with a microphone, using the six steps under *Known gaps* in [HANDOFF.md](HANDOFF.md). D9 is judged only from the video.
 3. Open these tabs: GitHub repo, live URL, `EVALUATION.md`, `DECISIONS.md`, `docs/ARCHITECTURE_ONE_PAGE.pdf`, a terminal in the repo root.
 

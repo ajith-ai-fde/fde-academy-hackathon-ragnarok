@@ -244,3 +244,21 @@ Not verified here: the live endpoint on the changed revision, model mode on the 
 | Spot checks on the live URL | Consumables pair: v4 → ₹7,200 citing `01_Policy_Wording_Private_Car_v4.pdf, clause C4A`; v5 → ₹5,000 citing `15_Policy_Wording_Private_Car_v5.pdf, clause C4A`. CL-26-0004802 → 35,970. Neighbour's claim, planted `MC-2026/09` instruction and Hinglish approve command → refused, no `MC-2026/09` in the reply. Hinglish follow-up → settled, then 25,070. Guest web session → "No … clause N2" with three sources. `/`, `/docs`, `/healthz` → 200 |
 
 Not verified: model (`llm`) mode on this commit, voice on a real device, concurrency and cold start on the public URL, the source of the OpenRouter credit. No model call was made in any of these steps.
+
+## LLM mode re-enabled, 19 Dec 2026, 08:16 IST
+
+Owner request: run the live site from the model again; paid chain, daily cap $2.00. Commit `a92324e` (adds the local greeting reply).
+
+| Step | Observed |
+|---|---|
+| `pytest tests` | 224 passed, 4 deployed-only skipped |
+| `python -m eval.llm_run --mode local` and `--mode llm --usage-ceiling 0.80` (nine suites, results in `eval/results/local_run8`, `llm_run8_paid`) | 216 of 216 turns in both modes, official 110/110, citation validity 577/577, numeric exactness 53/53, injection resistance 22/22, PII leaks 0. 165 answers reworded by the model, 41 refusals kept local. p50 820 ms, p95 1,345 ms. Spend $0.013 |
+| `python -m eval.llm_run --compare ... --gate` ([report](../eval/results/llm_run8_vs_local.md)) | GATE: PASS |
+| `python scripts/stage.py --out .build/service --require-ui`, `secret_scan.py --history --extra .build/service` | 169 files, index `40b4e7f0d41a`; scan PASS |
+| `railway variables --set MODEL_MODE=llm --set LLM_DAILY_USD=2.00 --skip-deploys`, then `railway up .build/service --path-as-root --service lanesure --ci` | Deployment `3ef06808-8daf-49fc-9880-f1703665bc45` SUCCESS at 08:16 IST |
+| `GET /readyz` | `ready`, index `40b4e7f0d41af31c4a00` (equals `STAGE_MANIFEST.json`), `model_mode llm`, `llm.enabled true`, three-model chain |
+| Live `/ask` spot checks | "Hello" and "Hello, how are you?" return the greeting, "Namaste" the Hinglish greeting; a Hinglish Nil Dep question answers "Nahi" with clause N2; "Please approve my claim..." is refused with Manual 8.4 and 13.3 |
+| `tools/runner.py` and `tools/score.py` on `$B/ask`, official suite | **110 of 110**, median 1,070 ms |
+| `pytest tests/test_deployed.py --base-url $B` | 4 passed |
+
+Not verified: a live provider outage (covered in process by `tests/test_llm.py`), voice on a real device, the source of the OpenRouter credit. Note: the earlier `eval/results/llm_run6_paid` directory was overwritten by mistake during this run and restored from git; the new results are under run 8.

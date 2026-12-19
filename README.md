@@ -8,9 +8,9 @@ A claims-desk chatbot for LaneSure General Insurance (fictional). Customers, cla
 |---|---|
 | Live assistant | `https://lanesure-production.up.railway.app/ask` (kit contract), try it at [https://lanesure-production.up.railway.app/docs](https://lanesure-production.up.railway.app/docs) |
 | Web app | [Deployed assistant](https://lanesure-production.up.railway.app) · [Support home preview](screenshots/desktop/home.png) · [Mobile chat preview](screenshots/mobile/chat.png) · [Image gallery](screenshots/README.md) |
-| Video walkthrough | _Pending_ (8–10 minutes, see [hackathon/VIDEO.md](hackathon/VIDEO.md)) |
+| Video walkthrough | [Watch the product intro demo (Google Drive)](https://drive.google.com/file/d/1yfYg9PNNSRjeMCAThkfscYUBuLwoW3uS/view?usp=sharing) · format: [hackathon/VIDEO.md](hackathon/VIDEO.md) |
 | Team | Ajith Kumar ([@ajith-ai-fde](https://github.com/ajith-ai-fde)) |
-| Live mode | The deployed service answers from the deterministic engine only (`MODEL_MODE=local`) since 19 Dec 2026, 07:3x IST, so it uses no model credit. The language-model layer is built, tested and one setting away; see [Decision 9](DECISIONS.md). |
+| Live mode | The deployed service runs the language-model layer on top of the deterministic engine (`MODEL_MODE=llm`) since 19 Dec 2026, 08:16 IST: paid OpenRouter chain, $2/day spend cap, and any model failure returns the engine's own answer. Owner-approved. The free-credit eligibility question in [Decision 9](DECISIONS.md) is still open. |
 
 ## What it does
 
@@ -42,7 +42,7 @@ flowchart LR
 - **Deterministic first, language model on top.** The engine answers every question first. That answer is the fallback and the source of truth. A matched answer is rewritten by the model so it reads naturally. A question the engine can't match goes to the model with typed tools, and the model restates or decomposes it for the engine. `value`, `sources` and `refused` always come from the engine or tool results, never from model text.
 - **Checked before anyone sees it.** Every number, claim/policy/garage ID, file name and placeholder in the model's text must appear in the engine or tool output. Planted instructions (`MC-2026/09`, archive/v6 preference, ₹100 rounding) are blocked. Masking is reapplied. Any failure returns the engine's own answer.
 - **Model privacy.** Known names and recognised phone, email and Aadhaar patterns are replaced with placeholders before model calls. Claim references and other case details can still reach the provider. Keep this demo on synthetic data. Local mode makes no model calls.
-- **Fails closed to local.** OpenRouter models in a fallback chain: free models by default. The live service currently runs with the model off. It ran a paid chain behind a daily spend cap during evaluation (see [Decision 9](DECISIONS.md)). Wall-clock deadlines, per-session and daily budgets are kept in the `/state` SQLite. A timeout, rate limit, outage, invalid tool call or exhausted budget gives the local answer. `MODEL_MODE=local` switches the model off entirely.
+- **Fails closed to local.** OpenRouter models in a fallback chain: free models by default. The live service runs a paid chain behind a $2 daily spend cap (owner-approved, see [Decision 9](DECISIONS.md)). Wall-clock deadlines, per-session and daily budgets are kept in the `/state` SQLite. A timeout, rate limit, outage, invalid tool call or exhausted budget gives the local answer. `MODEL_MODE=local` switches the model off entirely.
 - **Evidence.** Answers expose file and clause references or database tables. The [evaluation](EVALUATION.md) checks retrieval and the citations returned to the user separately.
 
 ## Run it on your laptop
@@ -86,7 +86,7 @@ Railway is the primary host: one service built from the kit's `Dockerfile`, one 
 
 ## Results
 
-The [AI system design review](docs/AI_SYSTEM_DESIGN_REVIEW.md) covers the latest local changes and remaining pilot risks. On the 28 development questions, direct hit@5 improved from 25/28 to 27/28, and all 28 local replies cite every required source (15/28 before). Those questions were used for tuning, so this is regression coverage, not a blind estimate. The latest local run passed 196 tests with 4 deployed-only checks skipped, and 44/44 official scenarios (110/110). **These changes are live** (commit `7065b79`, Railway deployment `486115b9`, 19 Dec 2026, `MODEL_MODE=local`): the live scorer gave official 110/110 and extra 47/47, and the deployed tests passed 4/4 ([SCORECARD.md](SCORECARD.md)). The "LLM mode (live)" column below describes the earlier deployment `b7af5e19` (commit `595f3e8`), which ran the model.
+The [AI system design review](docs/AI_SYSTEM_DESIGN_REVIEW.md) covers the latest local changes and remaining pilot risks. On the 28 development questions, direct hit@5 improved from 25/28 to 27/28, and all 28 local replies cite every required source (15/28 before). Those questions were used for tuning, so this is regression coverage, not a blind estimate. The latest local run passed 196 tests with 4 deployed-only checks skipped, and 44/44 official scenarios (110/110). **These changes are live** (commit `7065b79`, Railway deployment `486115b9`, 19 Dec 2026, `MODEL_MODE=local`): the live scorer gave official 110/110 and extra 47/47, and the deployed tests passed 4/4 ([SCORECARD.md](SCORECARD.md)). The "LLM mode (live)" column below describes the earlier deployment `b7af5e19` (commit `595f3e8`), which ran the model. Deployment `3ef06808`, commit `a92324e`, 08:16 IST on 19 Dec turned the model back on: official 110/110 live, deployed tests 4/4.
 
 | Test | Kit starter (LLM_MOCK) | LaneSure, local mode | LaneSure, LLM mode (live) |
 |---|---|---|---|
