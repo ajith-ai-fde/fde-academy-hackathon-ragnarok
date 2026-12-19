@@ -920,15 +920,16 @@ def minor_damage_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
     if own and own.get("engine_cc"):
         comp, vol = rules.compulsory_deductible(w, int(own["engine_cc"])), int(own.get("voluntary_deductible") or 0)
         total = comp + vol
-        cost = (f"On {own['policy_no']} ({int(own['engine_cc']):,} cc, wording {v}) {assessment.inr(comp)} compulsory"
-                + (f" plus your {assessment.inr(vol)} voluntary deductible, {assessment.inr(total)} in all, comes" if vol
-                   else " deductible, and no voluntary deductible, comes")
-                + f" off every own-damage claim, and the payable amount never goes below zero, so a repair bill under "
+        cost = (f"On {own['policy_no']} ({int(own['engine_cc']):,} cc, wording {v}) the compulsory deductible is {assessment.inr(comp)}"
+                + (f" and your voluntary deductible is {assessment.inr(vol)}, {assessment.inr(total)} in all." if vol
+                   else " and you have no voluntary deductible.")
+                + f" That comes off every own-damage claim and the payable amount never goes below zero, so a repair bill under "
                   f"{assessment.inr(total)} (after depreciation on any replaced parts) would pay nothing")
     else:
-        cost = (f"For {why}, wording {v} takes {assessment.inr(w.deductible_small)} (engine up to 1,500 cc) or "
-                f"{assessment.inr(w.deductible_large)} (above) off every own-damage claim, plus your voluntary deductible if your "
-                "policy schedule shows one, and the payable amount never goes below zero, so a small repair can pay nothing")
+        basis = f"Under the current wording ({v})," if why.startswith("the current wording") else f"For {why}, under wording {v},"
+        cost = (f"{basis} {assessment.inr(w.deductible_small)} (engine up to 1,500 cc) or {assessment.inr(w.deductible_large)} (above) "
+                "comes off every own-damage claim, plus your voluntary deductible if your policy schedule shows one, and the payable "
+                "amount never goes below zero, so a small repair can pay nothing")
     return Reply(f"Yes, if an accident or another insured event caused it (clause C1), but check it is worth it first. {cost} "
                  "(Schedule B, clauses C5, C6, C8). When a claim is paid, your No Claim Bonus at the next renewal is nil (clause G2). "
                  f"Damage that existed before the policy started is not covered (clause E6), and the loss must be reported within "

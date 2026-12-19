@@ -150,3 +150,38 @@ def test_social_message_keeps_the_follow_up_context():
     for q in ("Hello", "thanks", "ok", "help"):
         assert ask(q, conv="t-greet")["sources"] == []
     assert isinstance(ask("And how much is payable on it?", conv="t-greet")["value"], int)
+
+
+# ---- minor damage: "shall I claim for a scratch or dent?" ---------------------------------------------------------
+GUEST = {"id": "GUEST", "role": "customer"}
+
+
+@pytest.mark.parametrize("q", ["shall i claim if i had scratch or dent in my car?", "Is a small dent covered?",
+                               "should I claim for a minor scratch on my bumper", "is it worth claiming a tiny dent",
+                               "mere car mein scratch aa gaya hai, claim kar sakta hoon?"])
+def test_minor_damage_gets_the_rules_that_decide_it(q):
+    b = ask(q, GUEST)
+    a = b["answer"]
+    assert b["value"] == "yes" and not b["refused"] and "won't guess" not in a
+    assert "₹1,500" in a and "₹2,500" in a and "No Claim Bonus" in a and "48 hours" in a      # current wording, v5
+    assert all(any(x in s for s in b["sources"]) for x in ("clause C1", "Schedule B", "clause C8", "clause G2"))
+
+
+def test_minor_damage_uses_the_wording_of_the_start_date_in_the_question():
+    a = ask("a policy starting 1 August 2026: can I claim a scratch?", GUEST)["answer"]
+    assert "₹1,000" in a and "₹2,000" in a and "7 days" in a and "wording v3" in a
+
+
+def test_minor_damage_uses_the_signed_in_customers_own_policy():
+    v4 = ask("shall i claim if i had scratch or dent in my car?", {"id": "CU-10006", "role": "customer"})
+    assert "LS-PC-26-004028" in v4["answer"] and "₹9,000" in v4["answer"] and "48 hours" in v4["answer"]
+    v3 = ask("can i claim a dent?", CUST)
+    assert "LS-PC-26-004001" in v3["answer"] and "no voluntary deductible" in v3["answer"] and "7 days" in v3["answer"]
+    assert "LS-PC-26-004028" not in ask("can i claim a dent?", GUEST)["answer"]              # a guest never gets a policy
+
+
+def test_minor_damage_handler_leaves_neighbouring_questions_alone():
+    assert ask("What is the tier 1 garage rate for denting one panel?", EXEC)["value"] == 1875
+    assert ask("will a scratch claim reduce my NCB?", GUEST)["value"] == "no"
+    assert ask("what is the deductible for a dent claim?", GUEST)["sources"][0].endswith("Schedule B")
+    assert ask("Does LaneSure cover dental treatment?", GUEST)["value"] == "not_found"
