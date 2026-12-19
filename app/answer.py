@@ -773,7 +773,7 @@ def count_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
     n = repo.count_claims(status=status, loss_city=city, cause=cause)
     desc = (f"{status} " if status else "") + (f"{cause.replace('_', ' ')} " if cause else "") + "claims" + (f" with loss city {city.title()}" if city else "")
     extra = " ('referred' means waiting for a Claims Manager, Manual 1.22)" if status == "referred" else ""
-    return Reply(f"{n} {desc}{extra}, as of {events.human(config.business_date())}.", n,
+    return Reply(f"The records for {events.human(config.business_date())} show {n} {desc}{extra}.", n,
                  [DB + ": claims"] + ([f"{MANUAL}, section 1.22"] if status == "referred" else []))
 
 
@@ -877,6 +877,33 @@ def rule_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
                      "P2 applies only depreciation and deductibles. The manual's ₹50,000 figure (section 6.4) does not bind, because "
                      "the wording prevails over the manual where they differ (Manual 2.1, wording A3).", "no",
                      [f"{ADDON}, clause P1", f"{ADDON}, clause P2", f"{MANUAL}, section 2.1", f"{MANUAL}, section 6.4"])
+
+    # Common support journeys use the issued policy, ahead of generic document search.
+    procedure = None
+    if has(q, r"\b(documents?|paperwork|papers)\b") and has(q, r"need|required|checklist|which|what") \
+            and has(q, r"claim|accident|repair") and not has(q, r"last document|after|missing|lost|settle"):
+        procedure = "F6"
+    elif has(q, r"\bcashless\b") and has(q, r"garage|repairs?|network") and not s["city"]:
+        procedure = "F4"
+    elif has(q, r"how (long|soon).*settlement|settlement (time|deadline)") and not has(q, r"complaint|grievance"):
+        procedure = "F5"
+    elif has(q, r"\bhow (do|can|should) (i|we)\b|\bwhere (do|can|should) (i|we)\b") \
+            and has(q, r"\b(report|file|register|intimate|start|make)\b") and has(q, r"accident|claim|loss") \
+            and not has(q, r"complaint|grievance|fraud|late"):
+        procedure = "F1"
+    if procedure:
+        version, _ = _version_for(q, p, s)
+        w = rules.WORDINGS["v5" if version == "2027" else version]
+        locator = f"clause {procedure}"
+        unit = load().chunk(w.file, locator)
+        if not unit or not eligible(unit, p.role) or unit.get("injection"):
+            return not_found("I can't verify this procedure from the policy wording. Please contact the claims desk.")
+        text = unit["text"].split(procedure + " ", 1)[-1].split("LaneSure General Insurance Limited")[0].strip()
+        if procedure == "F1":
+            text = ("Report the accident as soon as possible through the LaneSure app, helpline or claims email. "
+                    "This chat can guide you through the steps, but can’t register your claim. "
+                    "If you’ve missed your policy’s deadline, explain the delay to the claims team for review.")
+        return Reply(text, None, [f"{w.file}, {locator}"])
 
     # Reporting / intimation deadline
     if has(q, r"how (soon|long|many (days|hours))|within|deadline|time limit|days do i have|hours do i have|by when") and \

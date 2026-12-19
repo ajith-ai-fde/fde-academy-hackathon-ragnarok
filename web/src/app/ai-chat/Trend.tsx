@@ -22,7 +22,7 @@ export function Trend({t}: {t: NonNullable<Display['trend']>}) {
           </g>
         ))}
       </svg>
-      <figcaption style={{fontSize: 12, color: '#4b6358'}}>{t.city}: {t.unit} by intimation date (IST). Last day is the as-of date.</figcaption>
+      <figcaption style={{fontSize: 12, color: '#4b6358'}}>{t.city}: {t.unit} by intimation date (IST).</figcaption>
       <table className="ls-table" aria-label="Daily counts">
         <thead><tr><th scope="col">Day</th><th scope="col" className="num">Claims</th></tr></thead>
         <tbody>{t.series.map(s => <tr key={s.day}><td>{label(s.day)}</td><td className="num">{s.n}</td></tr>)}</tbody>

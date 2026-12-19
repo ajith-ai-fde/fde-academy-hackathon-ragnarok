@@ -68,7 +68,7 @@ def stage(out: Path, require_ui: bool = False) -> dict:
     shutil.copy2(ROOT / "Dockerfile", out / "Dockerfile")
     (out / ".dockerignore").write_text(DOCKERIGNORE, encoding="utf-8")
     (out / "railway.json").write_text(json.dumps(RAILWAY, indent=2), encoding="utf-8")
-    _copy_tree(ROOT / "app", out / "app", {".py", ".json", ".txt", ".html", ".js", ".css", ".svg", ".png", ".ico", ".woff2", ".webmanifest"})
+    _copy_tree(ROOT / "app", out / "app", {".py", ".json", ".txt", ".html", ".js", ".css", ".svg", ".png", ".webp", ".ico", ".woff2", ".webmanifest"})
     _copy_tree(config.data_dir(), out / "data")
     (out / ".index").mkdir()
     shutil.copy2(index, out / ".index" / "index.json")

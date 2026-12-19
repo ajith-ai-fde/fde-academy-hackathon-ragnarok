@@ -166,7 +166,7 @@ After the fixes: `python -m pytest -q tests` gives 157 passed, 4 skipped. Local 
 
 **4.8 Rewrite language and Yes/No checks (02:15–02:25 IST)**
 
-- Live browser check (agent-browser, headless, guest) on https://lanesure-production.up.railway.app: "Nil Dep tyre ka depreciation hata deta hai kya?" showed the value "No", the answer and three evidence chips (Addon N2, N1, v5 Schedule A). Screenshot: screenshots/llm-mode-guest-hinglish.png. The live log showed the rewrite was rejected with `check_yes_no_changed`: the model began with "Nahi", and the check only accepted English Yes/No, so the engine template was shown.
+- Live browser check (agent-browser, headless, guest) on https://lanesure-production.up.railway.app: "Nil Dep tyre ka depreciation hata deta hai kya?" showed the value "No", the answer and three evidence chips (Addon N2, N1, v5 Schedule A). Screenshot: screenshots/archive/llm-mode-guest-hinglish.png. The live log showed the rewrite was rejected with `check_yes_no_changed`: the model began with "Nahi", and the check only accepted English Yes/No, so the engine template was shown.
 - Fix: Haan/Nahi map to Yes/No in the check. Run 6 then showed 6 `check_not_found_changed` fallbacks on English questions (A4, E8, F4, H11, H12, X47). Reproduced: the model answered English questions in Hinglish ("LaneSure ke data mein … koi rule nahi hai"). Fix: reply in the question's language, and Hinglish negation is accepted. Tests added. `python -m pytest -q tests`: 178 passed, 4 skipped.
 - **LLM run 7:** all nine suites at maximum. Refusal precision/recall 1.0/1.0, citations 577/577, numeric 53/53, injection 22/22, PII leaks 0, p50 877 ms, p95 1,585 ms, 164/210 answered by the model, $0.013562. **`GATE: PASS`**. Key usage $0.16756.
 

@@ -1,81 +1,20 @@
-// LaneSure claims conversation. Scaffolded from the Astryx `ai-chat` template
-// (npx @astryxdesign/cli template ai-chat ./src/app/ai-chat) and rebuilt around the claims desk:
-// answer first, then the reason, a calculation or chart when there is one, and numbered source chips that open
-// the evidence panel. All text is rendered as plain text; nothing from an answer or document becomes HTML.
-
-import {useCallback, useEffect, useRef, useState} from 'react';
-import {
-  ChatComposer,
-  ChatComposerInput,
-  ChatDictationButton,
-  ChatLayout,
-  ChatMessage,
-  ChatMessageBubble,
-  ChatMessageList,
-  ChatSystemMessage,
-  useChatDictation,
-  type ChatComposerInputHandle,
-} from '@astryxdesign/core/Chat';
-import {Avatar} from '@astryxdesign/core/Avatar';
-import {Button} from '@astryxdesign/core/Button';
-import {Token} from '@astryxdesign/core/Token';
-import {Text, Heading} from '@astryxdesign/core/Text';
-import {VStack, HStack} from '@astryxdesign/core/Layout';
-import {VisuallyHidden} from '@astryxdesign/core/VisuallyHidden';
-
-import {ask, inr, indian, newConversationId, type AskResult, type Profile} from '../../api';
-import {Shield, fmtDate} from '../../Brand';
+import {useEffect, useRef, useState} from 'react';
+import {useSpeechRecognition} from '@astryxdesign/core/Chat';
+import {ArrowUpIcon, ArrowUpRightIcon, BookOpenIcon, CalculatorIcon, ChatBubbleLeftRightIcon,
+  ChevronDownIcon, LockClosedIcon, MicrophoneIcon, PencilSquareIcon, SpeakerWaveIcon,
+  StopIcon, XMarkIcon} from '@heroicons/react/24/outline';
+import {ask, newConversationId, type AskResult, type Profile} from '../../api';
+import {Shield} from '../../Brand';
+import {starters, topics} from '../../support';
 import {Breakdown} from './Breakdown';
 import {EvidencePanel} from './Evidence';
 import {Trend} from './Trend';
 import {speak, stopSpeaking} from './voice';
 
-type Turn =
-  | {id: number; kind: 'user'; text: string; viaVoice: boolean}
-  | {id: number; kind: 'answer'; result: AskResult; question: string}
-  | {id: number; kind: 'error'; text: string; retry: string};
+type Turn = {question: string; answer?: AskResult; error?: string};
+type Props = {profile: Profile; topic: number; visible: boolean; onExpired: () => void; onSignIn?: () => void};
 
-const ROLE_LABEL: Record<string, string> = {customer: 'Customer', claims_executive: 'Claims Executive', claims_manager: 'Claims Manager'};
-
-const EXAMPLES: Record<string, string[]> = {
-  guest: [
-    'Does Nil Dep remove tyre depreciation?',
-    'How soon must I report an accident under wording v4?',
-    'What is the towing limit outside a metro city?',
-    'My RC is with the financier. What can I give instead?',
-  ],
-  customer: [
-    'What is the status of my claim?',
-    'How much will LaneSure pay on my claim?',
-    'Why was a deduction made on my claim?',
-    'Does Nil Dep remove tyre depreciation?',
-  ],
-  claims_executive: [
-    'What would LaneSure pay on CL-26-0004802?',
-    'Who can approve a partial flood claim payable of ₹1,20,000 in Pune, intimated 2 December 2026?',
-    'How many losses were reported each day in Pune in the last 7 days?',
-    'Was garage G-220 cashless on 10 June 2026?',
-  ],
-  claims_manager: [
-    'How many claims are referred right now?',
-    'Who must approve a constructive total loss of ₹90,000?',
-    'How many losses were reported each day in Pune in the last 7 days?',
-    'What is the payable on CL-26-0002846?',
-  ],
-};
-
-function valueLabel(r: AskResult): string | null {
-  const v = r.value;
-  if (r.refused || v === null || v === undefined || v === 'not_found') return null;
-  if (typeof v === 'number') {
-    const money = r.answer.includes('₹' + indian(v)) || r.answer.includes('₹' + v);
-    return money ? inr(v) : indian(v);
-  }
-  if (typeof v === 'string') return v.length <= 40 ? v.charAt(0).toUpperCase() + v.slice(1) : null;
-  return null;
-}
-
-export default function ClaimsChat({profile, onSignOut, onExpired}: {profile: Profile; onSignOut: () => void; onExpired: () => void}) {
+export default function ClaimsChat({profile, topic, visible, onExpired, onSignIn}: Props) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
@@ -83,250 +22,226 @@ export default function ClaimsChat({profile, onSignOut, onExpired}: {profile: Pr
   const [partial, setPartial] = useState('');
   const [conversation, setConversation] = useState(newConversationId);
   const [evidence, setEvidence] = useState<{turn: number; index: number} | null>(null);
-  const [showCalc, setShowCalc] = useState<Record<number, boolean>>({});
   const [lang, setLang] = useState<'en-IN' | 'hi-IN'>('en-IN');
   const [voiceConsent, setVoiceConsent] = useState(false);
+  const [voicePrompt, setVoicePrompt] = useState(false);
   const [speakingTurn, setSpeakingTurn] = useState<number | null>(null);
-  const inputRef = useRef<ChatComposerInputHandle | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const nextId = useRef(1);
-  const lastViaVoice = useRef(false);
   const [voiceError, setVoiceError] = useState('');
-
-  const dictation = useChatDictation({
-    lang,
-    continuous: false,
-    inputRef,
-    onStart: () => { lastViaVoice.current = true; stopSpeaking(); setSpeakingTurn(null); },
-    onError: e => setVoiceError(e.error === 'not-allowed' ? 'Microphone permission was refused. You can type instead.' : 'Voice input stopped. You can type instead.'),
+  const [selected, setSelected] = useState(topic);
+  const [expanded, setExpanded] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const messages = useRef<HTMLDivElement>(null);
+  const request = useRef<AbortController | null>(null);
+  const voice = useRef(false);
+  const dictation = useSpeechRecognition({
+    lang, continuous: false,
+    onStart: () => {setVoiceError(''); stopSpeaking(); setSpeakingTurn(null);},
+    onResult: text => {
+      voice.current = true;
+      setDraft(d => (d.trim() + ' ' + text).trim().slice(0, 2000));
+      input.current?.focus();
+    },
+    onError: e => setVoiceError(e.error === 'not-allowed' ? 'Please allow microphone access or type instead.' : 'Voice input stopped. You can type instead.'),
   });
+  const role = profile.guest ? 'public' : profile.role || 'customer';
+  const questions = topics[selected]?.questions || starters[role] || starters.public;
+  const fresh = turns.length === 0;
 
-  const roleKey = profile.guest ? 'guest' : profile.role || 'customer';
+  useEffect(() => {
+    if (visible) {
+      setSelected(topic);
+      setExpanded(!!topics[topic]);
+    } else {
+      setEvidence(null);
+      setVoicePrompt(false);
+      dictation.abort();
+      stopSpeaking();
+      setSpeakingTurn(null);
+      voice.current = false;
+    }
+  }, [visible, topic]);
 
-  const send = useCallback(async (raw: string, viaVoice = false) => {
+  useEffect(() => () => {
+    const active = request.current;
+    request.current = null;
+    active?.abort();
+    stopSpeaking();
+  }, []);
+  useEffect(() => {
+    const list = messages.current;
+    if (list && visible) list.scrollTop = fresh ? 0 : list.scrollHeight;
+  }, [turns, partial, status, visible, fresh, expanded]);
+  useEffect(() => {
+    if (input.current) {
+      input.current.style.height = 'auto';
+      input.current.style.height = input.current.scrollHeight + 'px';
+    }
+  }, [draft, visible]);
+
+  function listen(index: number, text: string) {
+    stopSpeaking();
+    if (speakingTurn !== index && speak(text, lang, () => setSpeakingTurn(null))) setSpeakingTurn(index);
+    else setSpeakingTurn(null);
+  }
+
+  async function send(raw: string, fromInput = false) {
     const question = raw.trim();
-    if (!question || pending) return;
+    if (!question || request.current || dictation.isListening) return;
+    const viaVoice = fromInput && voice.current;
+    voice.current = false;
     stopSpeaking();
     setSpeakingTurn(null);
-    setDraft('');
-    const userTurn: Turn = {id: nextId.current++, kind: 'user', text: question, viaVoice};
-    setTurns(t => [...t, userTurn]);
-    setPending(true);
+    setVoiceError('');
+    setVoicePrompt(false);
+    setExpanded(false);
+    if (fromInput) setDraft('');
     const ctrl = new AbortController();
-    abortRef.current = ctrl;
+    request.current = ctrl;
+    setTurns([...turns, {question}]);
+    setPending(true);
     try {
-      setStatus('');
-      setPartial('');
-      const result = await ask(question, conversation, ctrl.signal, {
-        onStatus: s => setStatus(s),
-        onToken: s => setPartial(x => x + s),
+      const answer = await ask(question, conversation, ctrl.signal, {
+        onStatus: s => {if (request.current === ctrl) setStatus(s);},
+        onToken: s => {if (request.current === ctrl) setPartial(t => t + s);},
       });
-      const id = nextId.current++;
-      setTurns(t => [...t, {id, kind: 'answer', result, question}]);
-      if (viaVoice && !result.refused) {
-        setSpeakingTurn(id);
-        speak(result.answer, lang, () => setSpeakingTurn(null));
-      }
+      if (request.current !== ctrl) return;
+      setTurns([...turns, {question, answer}]);
+      if (viaVoice && !answer.refused && input.current?.getClientRects().length) listen(turns.length, answer.answer);
     } catch (e) {
-      const err = e as Error & {status?: number; name?: string};
-      if (err.name === 'AbortError') {
-        setTurns(t => [...t, {id: nextId.current++, kind: 'error', text: 'Cancelled.', retry: question}]);
-      } else if (err.status === 401) {
-        onExpired();
-        return;
-      } else {
-        setTurns(t => [...t, {id: nextId.current++, kind: 'error', text: err.message || 'The service is temporarily unavailable.', retry: question}]);
-      }
+      if (request.current !== ctrl) return;
+      const err = e as Error & {status?: number};
+      if (err.status === 401 || err.status === 403) return onExpired();
+      const message = err.name === 'AbortError' ? 'Reply stopped.' : 'We couldn’t get an answer. Please try again.';
+      setTurns([...turns, {question, error: message}]);
     } finally {
-      setPending(false);
-      setStatus('');
-      setPartial('');
-      abortRef.current = null;
-      lastViaVoice.current = false;
+      if (request.current === ctrl) {
+        request.current = null;
+        setPending(false);
+        setPartial('');
+        setStatus('');
+      }
     }
-  }, [conversation, lang, onExpired, pending]);
+  }
 
-  const newConversation = () => {
-    abortRef.current?.abort();
+  function reset() {
+    const active = request.current;
+    request.current = null;
+    active?.abort();
+    dictation.abort();
     stopSpeaking();
+    voice.current = false;
     setTurns([]);
     setEvidence(null);
+    setSpeakingTurn(null);
+    setPending(false);
+    setDraft('');
+    setStatus('');
+    setPartial('');
+    setVoiceError('');
+    setVoicePrompt(false);
+    setSelected(NaN);
+    setExpanded(false);
     setConversation(newConversationId());
-  };
+    history.replaceState(null, '', '#chat');
+    input.current?.focus();
+  }
 
-  useEffect(() => () => stopSpeaking(), []);
-
-  const activeEvidence = evidence ? turns.find(t => t.id === evidence.turn) : null;
-  const evItems = activeEvidence && activeEvidence.kind === 'answer' ? activeEvidence.result.display?.evidence || [] : [];
+  const showPrompts = fresh || expanded;
+  const evidenceItems = evidence ? turns[evidence.turn]?.answer?.display?.evidence : undefined;
 
   return (
-    <div className="ls-shell">
-      <header className="ls-header">
-        <div className="ls-brand"><Shield /> LaneSure <small>Claims desk</small></div>
-        <span className="ls-spacer" />
-        <span className="ls-pill amber">Synthetic data</span>
-        <span className="ls-pill">As of {fmtDate(profile.business_date)}</span>
-        <span className="ls-pill" aria-label="Signed in as">
-          {profile.guest ? 'Guest' : `${profile.name || profile.principal_id} · ${ROLE_LABEL[profile.role || ''] || profile.role}`}
-        </span>
-        <Button label="Sign out" variant="secondary" size="sm" onClick={onSignOut} />
-      </header>
-      <div className="ls-body">
-        <nav className="ls-rail" aria-label="Conversation">
-          <Button label="New conversation" variant="primary" onClick={newConversation} width="100%" />
-          <h2>Try asking</h2>
-          {EXAMPLES[roleKey].map(q => (
-            <button key={q} className="ls-example" onClick={() => send(q)} disabled={pending}>{q}</button>
-          ))}
-          <h2>How answers work</h2>
-          <Text type="supporting" color="secondary">
-            Amounts are calculated from the claim records and the policy wording in force. Each answer cites the clause or
-            record it rests on. Nothing here can change a claim.
-          </Text>
-        </nav>
-        <main className="ls-main">
-          <VisuallyHidden as="h1">LaneSure claims conversation</VisuallyHidden>
-          <ChatLayout
-            density="balanced"
-            style={{flex: 1, minHeight: 0}}
-            emptyState={
-              <VStack gap={2} style={{padding: 24, maxWidth: 640, margin: '0 auto'}}>
-                <Heading level={2}>{profile.guest ? 'Ask about LaneSure policy rules' : `Hello${profile.name ? ', ' + profile.name.split(' ')[0] : ''}`}</Heading>
-                <Text color="secondary">
-                  {profile.guest
-                    ? 'As a guest you can ask about cover, deadlines and documents. Sign in to ask about a claim.'
-                    : 'Ask about a claim, a payment, a garage or a rule. Name a claim number, or I will ask which one you mean.'}
-                </Text>
-                <HStack gap={1} wrap="wrap">
-                  {EXAMPLES[roleKey].slice(0, 3).map(q => <Token key={q} label={q} onClick={() => send(q)} color="green" />)}
-                </HStack>
-              </VStack>
-            }
-            composer={
-              <VStack gap={1}>
-                <div className="ls-voice-bar" aria-live="polite">
-                  {dictation.isSupported ? (
-                    voiceConsent ? (
-                      <>
-                        <label htmlFor="ls-lang">Voice language</label>
-                        <select id="ls-lang" value={lang} onChange={e => setLang(e.target.value as 'en-IN' | 'hi-IN')}>
-                          <option value="en-IN">English (India)</option>
-                          <option value="hi-IN">Hindi</option>
-                        </select>
-                        {dictation.isListening && <span className="ls-listening">Listening… press the mic again to stop</span>}
-                        {!dictation.isListening && draft && lastViaVoice.current && <span>Check the words, then send.</span>}
-                      </>
-                    ) : (
-                      <>
-                        <span>Voice input uses your browser's speech service, which may send audio to its provider. Use only demo speech.</span>
-                        <Button label="Turn on voice" size="sm" variant="ghost" onClick={() => setVoiceConsent(true)} />
-                      </>
-                    )
-                  ) : (
-                    <span>Voice input isn't available in this browser. Type your question instead.</span>
-                  )}
-                  {voiceError && <span role="alert">{voiceError}</span>}
+    <main className="chat-background">
+      <div className="chat-window">
+        <div className="chat-bar">
+          <span className="avatar"><Shield size={27} /></span>
+          <div><h1>LaneSure support</h1><p>AI assistant</p></div>
+          <button className="plain" onClick={reset}><PencilSquareIcon />New chat</button>
+        </div>
+        <div className={'chat-scroll' + (fresh ? ' empty' : '')} ref={messages}>
+          {fresh && <div className="welcome">
+            <div className="chat-mark"><ChatBubbleLeftRightIcon /></div>
+            <h2>{profile.guest ? 'What can I help you with?' : 'Hello, ' + (profile.name || 'there').split(' ')[0]}</h2>
+            <p>Choose a question or ask in your own words, in English or Hinglish.</p>
+          </div>}
+          <div className="turns" role="log" aria-label="Conversation">
+            {turns.map(({question, answer, error}, index) => {
+              const details = answer?.display;
+              const sources = details?.evidence || [];
+              return (
+                <div key={conversation + index} className="turn">
+                  <div className="user-message">{question}</div>
+                  <div className="reply">
+                    <span className="avatar"><Shield size={23} /></span>
+                    <div className="response">
+                      {error && <><p>{error}</p><button className="text-link" onClick={() => send(question)} disabled={pending}>Try again</button></>}
+                      {!answer && !error && <p role="status">{partial || (status || 'Checking your question') + '…'}</p>}
+                      {answer && <>
+                        <p>{answer.answer}</p>
+                        {answer.refused && profile.guest && onSignIn && /claim|policyholder|sign in/i.test(answer.answer) &&
+                          <button className="text-link" onClick={onSignIn}>Sign in for claim details</button>}
+                        {details?.choices?.map(c => <button className="choice" key={c} disabled={pending} onClick={() => send(question + ' Claim ' + c + '.')}>{c}</button>)}
+                        {details?.trend && <Trend t={details.trend} />}
+                        {details?.breakdown && <details className="calc"><summary><CalculatorIcon />Calculation<ChevronDownIcon /></summary><Breakdown b={details.breakdown} /></details>}
+                        <div className="reply-tools">
+                          {sources.length > 0 && <button className="plain" onClick={() => setEvidence({turn: index, index: 0})}>
+                            <BookOpenIcon />{sources.length} {sources.length === 1 ? 'source' : 'sources'}</button>}
+                          {'speechSynthesis' in window && <button className="plain" onClick={() => listen(index, answer.answer)}>
+                            {speakingTurn === index ? <><StopIcon />Stop</> : <><SpeakerWaveIcon />Listen</>}
+                          </button>}
+                        </div>
+                        {sources.length > 0 && <div className="citations">
+                          {sources.map((e, i) => <button key={i} title={e.source} onClick={() => setEvidence({turn: index, index: i})}>
+                            {e.file ? [e.label || 'Document', e.file.match(/_([vV]\d+)\./)?.[1], e.locator].filter(Boolean).join(' · ') : 'Claim records'}
+                          </button>)}
+                        </div>}
+                      </>}
+                    </div>
+                  </div>
                 </div>
-                <ChatComposer
-                  value={draft}
-                  onChange={setDraft}
-                  onSubmit={v => send(v, lastViaVoice.current)}
-                  isStopShown={pending}
-                  onStop={() => abortRef.current?.abort()}
-                  placeholder={profile.guest ? 'Ask about a policy rule…' : 'Ask about a claim, payment, garage or rule…'}
-                  input={<ChatComposerInput handleRef={inputRef} label="Your question" maxRows={6} />}
-                  sendActions={voiceConsent ? <ChatDictationButton dictation={dictation} size="sm" label="Speak your question" /> : undefined}
-                />
-              </VStack>
-            }>
-            {turns.length > 0 ? (
-              <ChatMessageList>
-                <ChatSystemMessage variant="divider">Conversation · answers as of {fmtDate(profile.business_date)}</ChatSystemMessage>
-                {turns.map(t => {
-                  if (t.kind === 'user') {
-                    return (
-                      <ChatMessage key={t.id} sender="user">
-                        <ChatMessageBubble>{t.text}{t.viaVoice ? ' 🎙' : ''}</ChatMessageBubble>
-                      </ChatMessage>
-                    );
-                  }
-                  if (t.kind === 'error') {
-                    return (
-                      <ChatMessage key={t.id} sender="assistant" avatar={<Avatar name="LaneSure" size="md" />}>
-                        <ChatMessageBubble variant="ghost">
-                          <div className="ls-refusal" role="status">
-                            <strong>Not answered.</strong> {t.text}
-                            <div style={{marginTop: 6}}><Button label="Try again" size="sm" onClick={() => send(t.retry)} /></div>
-                          </div>
-                        </ChatMessageBubble>
-                      </ChatMessage>
-                    );
-                  }
-                  const r = t.result;
-                  const v = valueLabel(r);
-                  const ev = r.display?.evidence || [];
-                  return (
-                    <ChatMessage key={t.id} sender="assistant" avatar={<Avatar name="LaneSure" size="md" />}>
-                      <ChatMessageBubble variant="ghost" width="100%">
-                        {r.refused ? (
-                          <div className="ls-refusal"><strong>Can't help with that.</strong> <span className="ls-answer-text">{r.answer}</span></div>
-                        ) : (
-                          <VStack gap={1}>
-                            {v && <div className="ls-answer-value">{v}</div>}
-                            {r.value === 'not_found' && <div><Token label="Not in LaneSure's records" color="yellow" /></div>}
-                            <div className="ls-answer-text">{r.answer}</div>
-                            {r.display?.choices && (
-                              <HStack gap={1} wrap="wrap" role="group" aria-label="Which claim?">
-                                {r.display.choices.map(c => (
-                                  <Button key={c} label={c} size="sm" variant="secondary" onClick={() => send(`${t.question} Claim ${c}.`)} />
-                                ))}
-                              </HStack>
-                            )}
-                            {r.display?.trend && <Trend t={r.display.trend} />}
-                            {r.display?.breakdown && (
-                              showCalc[t.id] ? <Breakdown b={r.display.breakdown} /> : null
-                            )}
-                            <HStack gap={1} wrap="wrap">
-                              {r.display?.breakdown && (
-                                <Button label={showCalc[t.id] ? 'Hide calculation' : 'See calculation'} size="sm" variant="ghost"
-                                        onClick={() => setShowCalc(s => ({...s, [t.id]: !s[t.id]}))} />
-                              )}
-                              {'speechSynthesis' in window && (
-                                speakingTurn === t.id
-                                  ? <Button label="Stop" size="sm" variant="ghost" onClick={() => { stopSpeaking(); setSpeakingTurn(null); }} />
-                                  : <Button label="Listen" size="sm" variant="ghost" onClick={() => { setSpeakingTurn(t.id); speak(r.answer, lang, () => setSpeakingTurn(null)); }} />
-                              )}
-                            </HStack>
-                            {ev.length > 0 && (
-                              <div className="ls-chips" aria-label="Sources">
-                                {ev.map((e, i) => (
-                                  <Token key={e.source + i} size="sm" color={evidence?.turn === t.id && evidence.index === i ? 'green' : 'default'}
-                                         label={`${i + 1} · ${e.file ? `${e.file.replace(/_/g, ' ').replace(/\.(pdf|docx|xlsx|md|png|jpg|csv|wav)$/i, '')}${e.locator ? ', ' + e.locator : ''}` : 'Claims records'}`}
-                                         description={`Open source ${i + 1}: ${e.source}`}
-                                         onClick={() => setEvidence({turn: t.id, index: i})} />
-                                ))}
-                              </div>
-                            )}
-                          </VStack>
-                        )}
-                      </ChatMessageBubble>
-                    </ChatMessage>
-                  );
-                })}
-                {pending && partial && (
-                  <ChatMessage sender="assistant" avatar={<Avatar name="LaneSure" size="md" />}>
-                    <ChatMessageBubble variant="ghost" width="100%"><div className="ls-answer-text" aria-live="polite">{partial}</div></ChatMessageBubble>
-                  </ChatMessage>
-                )}
-                {pending && !partial && <ChatSystemMessage>{status ? `${status}…` : "Checking LaneSure's records…"}</ChatSystemMessage>}
-              </ChatMessageList>
-            ) : null}
-          </ChatLayout>
-        </main>
-        {evidence && evItems.length > 0 && (
-          <EvidencePanel items={evItems} active={evidence.index} onClose={() => setEvidence(null)} />
-        )}
+              );
+            })}
+          </div>
+          {showPrompts && <div className="quick" aria-label="Suggested questions">
+            <div className="filters">
+              <button aria-pressed={!topics[selected]} onClick={() => setSelected(NaN)}>Popular</button>
+              {topics.map(({short}, i) => <button key={short} aria-pressed={selected === i} onClick={() => setSelected(i)}>{short}</button>)}
+            </div>
+            <div className="suggestions">
+              {questions.map(q => <button key={q} onClick={() => send(q)} disabled={pending || dictation.isListening}>{q}<ArrowUpRightIcon /></button>)}
+            </div>
+          </div>}
+        </div>
+        <div className="compose">
+          {!fresh && !pending && <button className="plain more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? 'Hide questions' : 'Suggested questions'}<ChevronDownIcon /></button>}
+          {voicePrompt && <div className="privacy" role="group" aria-label="Voice input consent">
+            <span>Your browser may send audio to its speech service. Avoid saying private information.</span>
+            <button className="text-link" onClick={() => {setVoiceConsent(true); setVoicePrompt(false); dictation.start();}}>Use microphone</button>
+            <button className="icon" aria-label="Close voice notice" onClick={() => setVoicePrompt(false)}><XMarkIcon /></button>
+          </div>}
+          {voiceConsent && <div className="voice">
+            <select aria-label="Voice language" disabled={dictation.isListening} value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
+              <option value="en-IN">English (India)</option><option value="hi-IN">Hindi</option>
+            </select>
+            {dictation.isListening ? dictation.interimTranscript || 'Listening…' : voice.current && 'Review the words, then send.'}
+          </div>}
+          {voiceError && <p className="error" role="alert">{voiceError}</p>}
+          <form className="composer" onSubmit={e => {e.preventDefault(); send(draft, true);}}>
+            <textarea ref={input} rows={1} maxLength={2000} placeholder="Ask a question…" aria-label="Your question"
+              value={draft} onChange={e => {setDraft(e.target.value); if (!e.target.value) voice.current = false;}}
+              onKeyDown={e => {if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {e.preventDefault(); send(draft, true);}}} />
+            {dictation.isSupported && <button type="button" className="icon" aria-pressed={dictation.isListening}
+              aria-label={dictation.isListening ? 'Stop listening' : 'Speak your question'} disabled={pending}
+              onClick={() => voiceConsent ? dictation.toggle() : setVoicePrompt(!voicePrompt)}><MicrophoneIcon /></button>}
+            {pending ? <button type="button" className="icon send" aria-label="Stop reply" onClick={() => request.current?.abort()}><StopIcon /></button>
+              : <button type="submit" className="icon send" disabled={!draft.trim() || dictation.isListening} aria-label="Send question"><ArrowUpIcon /></button>}
+          </form>
+          <p className="fine-print"><LockClosedIcon />{profile.guest && onSignIn
+            ? <><button onClick={onSignIn}>Sign in</button> for personal claim details.</>
+            : 'Keep passwords and one-time codes private.'}</p>
+        </div>
       </div>
-    </div>
+      {evidence && evidenceItems && <EvidencePanel items={evidenceItems} active={evidence.index} onClose={() => setEvidence(null)} />}
+    </main>
   );
 }

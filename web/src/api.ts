@@ -42,7 +42,7 @@ export async function signIn(body: {mode: 'guest'} | {mode: 'password'; principa
 }
 
 export async function signOut(): Promise<void> {
-  await call('/session', {method: 'DELETE'}).catch(() => undefined);
+  await call('/session', {method: 'DELETE'});
   csrf = '';
 }
 

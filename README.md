@@ -7,12 +7,14 @@ A claims-desk chatbot for LaneSure General Insurance (fictional). Customers, cla
 | | |
 |---|---|
 | Live assistant | `https://lanesure-production.up.railway.app/ask` (kit contract), try it at [https://lanesure-production.up.railway.app/docs](https://lanesure-production.up.railway.app/docs) |
-| Web app | [https://lanesure-production.up.railway.app](https://lanesure-production.up.railway.app): white and green Astryx chat with evidence panel, calculation, trend chart and voice. "Continue as guest" for policy questions; customer and staff demo logins are issued privately. |
+| Web app | [Deployed assistant](https://lanesure-production.up.railway.app) · [Support home preview](screenshots/desktop/home.png) · [Mobile chat preview](screenshots/mobile/chat.png) · [Image gallery](screenshots/README.md) |
 | Video walkthrough | _Pending_ (8–10 minutes, see [hackathon/VIDEO.md](hackathon/VIDEO.md)) |
 | Team | Ajith Kumar ([@ajith-ai-fde](https://github.com/ajith-ai-fde)) |
 | Live mode | The deployed service answers from the deterministic engine only (`MODEL_MODE=local`) since 19 Dec 2026, 07:3x IST, so it uses no model credit. The language-model layer is built, tested and one setting away; see [Decision 9](DECISIONS.md). |
 
 ## What it does
+
+In the current source build, choose **Start a chat** or a help topic on the LaneSure support page. Pick a suggested question above the message box or type your own. Select a source to read the supporting clause. General questions open directly. When account access is configured, **Sign in** gives customers and staff access to their permitted records. Credentials are issued privately.
 
 - **Exact amounts, explained.** "Work out the payable amount on claim CL-26-0004802" gives **₹35,970** under wording v4. The answer shows parts, depreciation by Schedule A band, labour, the excluded consumables and the deductibles, citing clauses C3–C8.
 - **The rule in force, not the first match.** The assistant picks the policy wording from the policy start date (clause A2) and follows circular chains, withdrawals and endorsements to the operative rule. It also checks scanned circulars against their rendered pixels, not just their hidden text layer.
@@ -104,7 +106,7 @@ Details: [EVALUATION.md](EVALUATION.md) · product brief: [PRD.md](PRD.md) · de
 ## Built with
 
 - **Backend:** Python 3.12, FastAPI, Uvicorn, sqlite3 (read-only), `decimal`, pypdf, pdfplumber, pypdfium2, openpyxl, rank-bm25, Tesseract OCR
-- **Frontend:** React, TypeScript, Vite, [Astryx](https://github.com/meta/astryx) components in a white-and-green LaneSure theme, browser Web Speech API for voice
+- **Frontend** uses React, TypeScript, Vite, [Astryx](https://github.com/meta/astryx) fonts and speech recognition, the browser Web Speech API and [LaneSure artwork](docs/SUPPORT_ARTWORK.md).
 - **Hosting:** Railway (Cloud Run as fallback)
 - **Models:** OpenRouter models with tool calling through the `openai` SDK, behind `MODEL_MODE=llm`. Code default: the free chain `nvidia/nemotron-3-ultra-550b-a55b:free`, `nvidia/nemotron-3.5-super-vl:free`, `openrouter/free`. Evaluated and previously live: `deepseek/deepseek-v4.1-flash`, `openai/gpt-oss-120b`, `google/gemma-4-26b-a4b-it` with `LLM_ALLOW_PAID=1` and a $0.50 daily cap (owner-approved, [Decision 9](DECISIONS.md)). The live service now runs `MODEL_MODE=local`, which needs no model at all
 - **AI coding tools:** Claude Code (Claude Opus 5.5) with the Senior FDE skill workflow, OpenAI Codex for the system design review and follow-up fixes

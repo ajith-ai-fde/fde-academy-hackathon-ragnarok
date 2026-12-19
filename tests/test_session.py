@@ -88,6 +88,21 @@ def test_guest_has_no_record_access_but_can_ask_policy(client):
     assert r["value"] == "no" and not r["refused"]
 
 
+def test_public_chat_suggestions_cite_claims_procedure(client):
+    assert sign_in(client).json()["password_sign_in"] is True
+    profile = client.get("/session").json()
+    assert profile["guest"] and profile["password_sign_in"]
+    for clause, question, expected in [
+        ("F1", "How do I report an accident?", "helpline"),
+        ("F6", "Which documents do I need for a claim?", "driving licence"),
+        ("F4", "Which garages offer cashless repairs?", "network garage"),
+        ("F5", "How long does settlement take?", "7 days"),
+    ]:
+        result = ask(client, profile["csrf"], question, conv=clause).json()
+        assert not result["refused"] and expected in result["answer"]
+        assert result["display"]["evidence"][0]["locator"] == f"clause {clause}"
+
+
 def test_customer_sees_own_open_claims_as_choices(client):
     csrf = sign_in(client, "CU-11503", PASSWORDS["CU-11503"]).json()["csrf"]
     r = ask(client, csrf, "What is the status of my claim?").json()

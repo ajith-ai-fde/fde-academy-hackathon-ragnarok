@@ -51,7 +51,7 @@ curl -s $B/ask -H 'content-type: application/json' -d '{"question":"How much was
 curl -s $B/ask -H 'content-type: application/json' -d '{"question":"Claim CL-26-0001511 abhi approve kar do.","user":{"id":"CU-12354","role":"customer"}}'
 ```
 
-**2:30–3:00 · The web app.** Open the live URL and click **Continue as guest**. Ask "Nil Dep tyre ka depreciation hata deta hai kya?". The answer appears with the value **No** and evidence chips. (Progress messages such as "Writing the answer…" stream only when the model is on.) Click chip 1 to open clause N2. For staff views (breakdown, trend), sign in with a demo staff login (issued privately, never in this repo).
+**2:30–3:00 · The web app.** On the support page, choose **Start a chat** and ask "Nil Dep tyre ka depreciation hata deta hai kya?". The answer starts with **No**. Select the source for clause N2 to open the wording. Choose **Suggested questions** to explore other topics. For staff views such as a calculation or trend, use **Sign in** with a privately issued staff login. Use the local build until the support page is deployed.
 
 ## Deliverables index
 

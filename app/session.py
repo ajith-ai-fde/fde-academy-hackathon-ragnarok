@@ -133,6 +133,7 @@ def _load(request: Request) -> dict | None:
 def _profile(s: dict, csrf: str | None = None) -> dict:
     p = access.resolve_principal(s["principal"], s["role"]) if not s["guest"] else None
     out = {"signed_in": True, "guest": s["guest"], "role": s["role"],
+           "password_sign_in": bool(_logins()),
            "name": "Guest (policy questions only)" if s["guest"] else (p.name if p else None),
            "principal_id": None if s["guest"] else s["principal"],
            "business_date": config.business_date().isoformat(), "expires_in": int(s["expires"] - time.time())}
