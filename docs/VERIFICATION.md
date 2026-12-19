@@ -262,3 +262,16 @@ Owner request: run the live site from the model again; paid chain, daily cap $2.
 | `pytest tests/test_deployed.py --base-url $B` | 4 passed |
 
 Not verified: a live provider outage (covered in process by `tests/test_llm.py`), voice on a real device, the source of the OpenRouter credit. Note: the earlier `eval/results/llm_run6_paid` directory was overwritten by mistake during this run and restored from git; the new results are under run 8.
+
+### Redeploy from the fully committed tree, 19 Dec 2026, 08:29 IST
+
+Commit `a76ee03` (adds the `video/` sources and ignore entries; no application change). No variables were touched.
+
+| Step | Observed |
+|---|---|
+| `pytest tests` | 224 passed, 4 skipped |
+| `stage.py --require-ui`, `secret_scan.py --history --extra .build/service`, `railway up .build/service --path-as-root --service lanesure --ci` | 169 files, index `40b4e7f0d41a`; scan PASS; deployment `46f6c7bd-9e2f-430b-aa9f-c0b25f34b7a6` SUCCESS at 08:29 IST (`3ef06808` marked REMOVED) |
+| `GET /readyz` | `ready`, `model_mode llm`, `llm.enabled true`, index `40b4e7f0d41af31c4a00` (equals `STAGE_MANIFEST.json`) |
+| Official suite via `tools/runner.py` and `tools/score.py` on `$B/ask` | **110 of 110** |
+| `pytest tests/test_deployed.py --base-url $B` | 4 passed |
+| Guest web chat (`/session`, `/ui/ask`) | "Hello" returns the greeting twice (local); the cashless-repairs question is answered by the model with one source |
