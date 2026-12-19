@@ -5,7 +5,7 @@ A claims-desk chatbot for a fictional motor insurer. A language model holds the 
 | | |
 |---|---|
 | Live service | https://lanesure-production.up.railway.app (web app) · `POST /ask` (kit contract) · `/docs` · `/readyz` |
-| Repository | https://github.com/ajith-ai-fde/ragnarok-hackathon (main) |
+| Repository | https://github.com/ajith-ai-fde/fde-academy-hackathon-ragnarok (main) |
 | Live result | Official scenarios **110 of 110** on the live URL in LLM mode (deployment b7af5e19, 02:29 IST, median 1,181 ms; 47 of 54 answers written by the model) ([SCORECARD.md](../SCORECARD.md)) |
 | Evaluation | All nine suites at maximum in both modes, deploy gate PASS ([EVALUATION.md](../EVALUATION.md)) |
 | Service owner | Ajith Kumar (Railway project `lanesure`, service `lanesure`, environment `production`) |
