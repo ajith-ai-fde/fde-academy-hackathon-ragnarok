@@ -1,6 +1,6 @@
 # Evaluation
 
-The [problem–solution review](docs/AI_SYSTEM_DESIGN_REVIEW.md) separates the latest local results from earlier deployment evidence. [Audit measurements](eval/results/fit_audit.json) include the first attempts and the results after fixes. The current changes have only been tested locally.
+The [problem–solution review](docs/AI_SYSTEM_DESIGN_REVIEW.md) separates the latest local results from earlier deployment evidence. [Audit measurements](eval/results/fit_audit.json) include the first attempts and the results after fixes. The changes in commit `7065b79` were replayed locally in model-off mode and are live in that mode (deployment `486115b9`): official 110/110, extra suite 47/47 and deployed tests 4/4 against the public URL on 19 Dec 2026. The model path was not re-run on this code, and no model call was made.
 
 ## Local review on 19 December 2026
 

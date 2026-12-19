@@ -71,6 +71,8 @@ The recorded run total was about $0.0136 in reported response metadata. Failed a
 
 ### Verification boundaries
 
+*Update, 19 December 2026, 07:3x IST (after this memo was written): the changes were committed as `7065b79`, deployed to Railway as `486115b9` with `MODEL_MODE=local`, and scored live: official 110/110 (median 522 ms), extra 47/47, deployed tests 4/4. The fingerprint reported by `/readyz` equals the staged build. The first and fourth bullets below describe the position before that deployment. Voice, the video, model-mode behaviour on the changed code and credit eligibility remain open; the live service avoids the eligibility question by running the engine alone.*
+
 * A fresh local replay scored 44/44 scenarios for 110/110 automated points. The 216-turn replay passed every existing suite. The latest test run had 196 passes, 4 deployed-only skips and 2 FastAPI lifecycle warnings.
 * A local FastAPI TestClient replay covered 53 official requests. An eight-worker check repeated the 12 probes ten times. All 120 responses were stable, with p95 of 32.5 ms and a maximum of 36.7 ms. This was a short in-process check during the review, excluding the network and external model.
 * The historical [live scorecard](../SCORECARD.md) was left intact. No deployment, provider call, new live scorecard or video was made. The current local results do not replace those deliverables. See [reproduction commands](../EVALUATION.md#local-review-on-19-december-2026).

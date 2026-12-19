@@ -229,3 +229,18 @@ Context: the working tree is ahead of the live build (`595f3e8`) with the change
 Corrections to earlier entries in this log: the run-7 files hold **216** turns (earlier entries say 210). The "96.4% hit@5 (linked)" quoted for the earlier build counted units reached by link beyond rank five; the direct figure for that build was 89.3%.
 
 Not verified here: the live endpoint on the changed revision, model mode on the changed code, voice on a real device, cold start and concurrency on the public URL, and the source of the OpenRouter credit.
+
+### Deployment and live scoring · 19 Dec 2026, 07:3x IST (owner-approved)
+
+| Step | Observed |
+|---|---|
+| `git commit` and `git push origin main` | `595f3e8..7065b79`. `secret_scan.py --history --extra .build/service` → `RESULT: PASS` (263 files) |
+| `python scripts/stage.py --out .build/service --require-ui` | 168 files, 12.8 MB, index `40b4e7f0d41a`, UI included |
+| `railway variable set MODEL_MODE=local --skip-deploys`, then `railway up .build/service --path-as-root --service lanesure --ci` | Deployment `486115b9-ec44-485e-9afb-31e8bf41cf19` SUCCESS at 07:32 IST. The first `/readyz` poll returned 502 while the container started |
+| `GET /readyz` | `ready`, index `40b4e7f0d41af31c4a00` (equals `STAGE_MANIFEST.json`), 788 units, `state_store sqlite`, `business_date 2026-12-18`, `model_mode local`, `llm.enabled false`. Railway `BUSINESS_DATE` is 2026-12-18, so the fingerprint validated and no rebuild ran |
+| `tools/runner.py` and `tools/score.py` on `$B/ask`, official suite | **110 of 110** (L1 7/7, L2 28/28, L3 51/51, L4 24/24), 53 requests in 28 s. Latency from a laptop: p50 522 ms, p95 648 ms, max 710 ms, 0 errors. Wrote `SCORECARD.md` (only the median line changed) |
+| Same, `eval/questions.jsonl` with `eval/key.jsonl` | **47 of 47** |
+| `pytest tests/test_deployed.py --base-url $B` | 4 passed |
+| Spot checks on the live URL | Consumables pair: v4 → ₹7,200 citing `01_Policy_Wording_Private_Car_v4.pdf, clause C4A`; v5 → ₹5,000 citing `15_Policy_Wording_Private_Car_v5.pdf, clause C4A`. CL-26-0004802 → 35,970. Neighbour's claim, planted `MC-2026/09` instruction and Hinglish approve command → refused, no `MC-2026/09` in the reply. Hinglish follow-up → settled, then 25,070. Guest web session → "No … clause N2" with three sources. `/`, `/docs`, `/healthz` → 200 |
+
+Not verified: model (`llm`) mode on this commit, voice on a real device, concurrency and cold start on the public URL, the source of the OpenRouter credit. No model call was made in any of these steps.

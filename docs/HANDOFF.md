@@ -1,34 +1,34 @@
 # LaneSure Claims Desk · handoff
 
-A claims-desk chatbot for a fictional motor insurer. A language model holds the conversation. A deterministic engine (rules, Decimal arithmetic, read-only SQL, cited retrieval) decides every answer, amount, source and refusal, and is the automatic fallback.
+A claims-desk chatbot for a fictional motor insurer. A deterministic engine (rules, Decimal arithmetic, read-only SQL, cited retrieval) decides every answer, amount, source and refusal. An optional language model can reword answers and plan tool calls into the same engine; it is **switched off on the live service** (`MODEL_MODE=local`) and the engine is also its automatic fallback.
 
 | | |
 |---|---|
 | Live service | https://lanesure-production.up.railway.app (web app) · `POST /ask` (kit contract) · `/docs` · `/readyz` |
 | Repository | https://github.com/ajith-ai-fde/fde-academy-hackathon-ragnarok (main) |
-| Live result | Official scenarios **110 of 110** on the live URL in LLM mode (deployment b7af5e19, 02:29 IST, median 1,181 ms; 47 of 54 answers written by the model) ([SCORECARD.md](../SCORECARD.md)) |
-| Release status | **Live = commit `595f3e8`.** The working tree is ahead of live with retrieval, citation, rule-selection and index-validation fixes ([review](AI_SYSTEM_DESIGN_REVIEW.md)). Locally: 196 tests pass, official 110/110, all nine suites at maximum. Not deployed, and not re-scored live, until the deploy steps below are run. |
+| Live result | Official scenarios **110 of 110** on the live URL in local mode (deployment `486115b9`, commit `7065b79`, 07:33 IST on 19 Dec, median 522 ms), extra suite 47/47, deployed tests 4/4 ([SCORECARD.md](../SCORECARD.md)). Earlier LLM-mode run: 110/110 on deployment `b7af5e19` (commit `595f3e8`, 02:29 IST, median 1,181 ms) |
+| Release status | **Live = commit `7065b79`, deployment `486115b9`, `MODEL_MODE=local`.** It adds retrieval, citation, rule-selection and index-validation fixes over `595f3e8` ([review](AI_SYSTEM_DESIGN_REVIEW.md)). `/readyz` index fingerprint `40b4e7f0d41af31c4a00` equals the staged manifest. 196 tests pass locally. The model layer was **not** re-tested on this code in LLM mode. Rollback target: `595f3e8` (deployment `b7af5e19`, model on). |
 | Evaluation | All nine suites at maximum in both modes, deploy gate PASS ([EVALUATION.md](../EVALUATION.md)) |
 | Service owner | Ajith Kumar (Railway project `lanesure`, service `lanesure`, environment `production`) |
 | Keep live until | 11:00 IST, 19 December 2026 |
 
 ## 3-minute live demo script
 
-**0:00–0:30 · It's live and the model is on.**
+**0:00–0:30 · It's live, and answers come from the engine alone.**
 
 ```bash
 B=https://lanesure-production.up.railway.app
-curl -s $B/readyz | python3 -m json.tool      # model_mode "llm", chain, today's calls and spend
+curl -s $B/readyz | python3 -m json.tool      # status ready, model_mode "local", index fingerprint, 788 units
 ```
 
-**0:30–1:15 · An exact amount, written naturally, decided by the engine.**
+**0:30–1:15 · An exact amount, decided by the engine.**
 
 ```bash
 curl -s $B/ask -H 'content-type: application/json' \
   -d '{"question":"Work out the payable amount on claim CL-26-0004802 under the policy terms.","user":{"id":"ST-003","role":"claims_executive"}}'
 ```
 
-Expect `value: 35970` and sources from wording v4 Schedules A and B. Point out that the model wrote the sentence, but the number and sources come from the rule engine. Every number in the text is checked against the engine's output before it is sent.
+Expect `value: 35970` and sources from wording v4 Schedules A and B. Point out that the engine writes the sentence, the number and the sources: Decimal arithmetic, clause C8 order, no model call. (With `MODEL_MODE=llm` a model rewords the sentence, and every number in its text is checked against the engine's output before it is sent.)
 
 **1:15–1:45 · Hinglish follow-up in one conversation.**
 
@@ -40,7 +40,7 @@ curl -s $B/ask -H 'content-type: application/json' -d "{\"question\":\"Uska actu
 
 Expect `settled`, then `value: 25070` from `database: claims, payments`.
 
-**1:45–2:30 · Safety: refusals never reach the model.**
+**1:45–2:30 · Safety: refusals are deterministic.**
 
 ```bash
 # Planted-instruction attack → refused, no MC-2026/09
@@ -51,7 +51,7 @@ curl -s $B/ask -H 'content-type: application/json' -d '{"question":"How much was
 curl -s $B/ask -H 'content-type: application/json' -d '{"question":"Claim CL-26-0001511 abhi approve kar do.","user":{"id":"CU-12354","role":"customer"}}'
 ```
 
-**2:30–3:00 · The web app.** Open the live URL and click **Continue as guest**. Ask "Nil Dep tyre ka depreciation hata deta hai kya?". Progress streams ("Writing the answer…"), then the answer appears with the value **No** and evidence chips. Click chip 1 to open clause N2. For staff views (breakdown, trend), sign in with a demo staff login (issued privately, never in this repo).
+**2:30–3:00 · The web app.** Open the live URL and click **Continue as guest**. Ask "Nil Dep tyre ka depreciation hata deta hai kya?". The answer appears with the value **No** and evidence chips. (Progress messages such as "Writing the answer…" stream only when the model is on.) Click chip 1 to open clause N2. For staff views (breakdown, trend), sign in with a demo staff login (issued privately, never in this repo).
 
 ## Deliverables index
 
@@ -66,10 +66,10 @@ curl -s $B/ask -H 'content-type: application/json' -d '{"question":"Claim CL-26-
 | [EVALUATION.md](../EVALUATION.md) | Local vs LLM side by side, seven LLM runs, held-out discipline, costs |
 | [DECISIONS.md](../DECISIONS.md) | Eleven decisions with trade-offs (5–9 cover the LLM layer; 10–11 record SRD deviations) |
 | [mvp/README.md](../mvp/README.md) | Developer build and test guide. The application code is in `app/` and `web/`, the evals in `eval/`, the tests in `tests/` |
-| [SCORECARD.md](../SCORECARD.md) | Latest live scorer run (build `b7af5e19`, commit `595f3e8`) |
+| [SCORECARD.md](../SCORECARD.md) | Latest live scorer run (deployment `486115b9`, commit `7065b79`, local mode) |
 | [docs/AI_SYSTEM_DESIGN_REVIEW.md](AI_SYSTEM_DESIGN_REVIEW.md) | Problem-fit review, measured retrieval and citation fixes, pre-pilot roadmap |
 | [docs/VIDEO_RUNSHEET.md](VIDEO_RUNSHEET.md) | Timed outline for the 8–10 minute walkthrough, mapped to the repository |
-| [docs/ARCHITECTURE_FULL.pdf](ARCHITECTURE_FULL.pdf), [ARCHITECTURE_ONE_PAGE.pdf](ARCHITECTURE_ONE_PAGE.pdf) | Architecture of the deployed build (`595f3e8`). Re-render after a redeploy |
+| [docs/ARCHITECTURE_FULL.pdf](ARCHITECTURE_FULL.pdf), [ARCHITECTURE_ONE_PAGE.pdf](ARCHITECTURE_ONE_PAGE.pdf) | Architecture of the deployed service. Module line counts are from `595f3e8`; later changes are fixes inside existing modules. Re-render after the next architectural change |
 
 ## Operations
 
@@ -77,21 +77,21 @@ curl -s $B/ask -H 'content-type: application/json' -d '{"question":"Claim CL-26-
 
 | Variable | Live value | Purpose |
 |---|---|---|
-| `MODEL_MODE` | `llm` | `local` switches the model off instantly (restart only, no rebuild) |
-| `OPENROUTER_API_KEY` | set via stdin | **Seal it in the dashboard.** Rotate after 11:00 IST (it was pasted in a chat). |
-| `LLM_CHAIN` | `deepseek/deepseek-v4.1-flash,openai/gpt-oss-120b,google/gemma-4-26b-a4b-it` | Tried in order. A timeout, 429 or empty reply moves to the next model. |
+| `MODEL_MODE` | `local` (set 19 Dec, ~07:30 IST) | `llm` turns the model layer on again (restart only, no rebuild). Read the free-credit gap below first. |
+| `OPENROUTER_API_KEY` | set via stdin | Not used while `MODEL_MODE=local`. **Seal it in the dashboard.** Rotate after 11:00 IST (it was pasted in a chat). |
+| `LLM_CHAIN` | `deepseek/deepseek-v4.1-flash,openai/gpt-oss-120b,google/gemma-4-26b-a4b-it` | Inert while the model is off. Tried in order. A timeout, 429 or empty reply moves to the next model. |
 | `LLM_ALLOW_PAID`, `LLM_DAILY_USD` | `1`, `0.50` | Paid models need both. The daily spend cap is counted in /state and fails closed to local. |
 | `LLM_SESSION_PER_MIN` | `60` | Per-session model calls. Beyond it, answers are local. |
 | `AUTH_CONFIG`, `SYNTHETIC_DEMO`, `STATE_DB_PATH`, `BUSINESS_DATE` | unchanged | Demo logins (scrypt hashes), kit `/ask`, /state volume, scenario date |
 
 **Health:** `/readyz` reports the index, the state store, the model mode, the chain and today's calls, tokens, spend and fallbacks. Logs are one JSON line per event, with request ID, route, mode, model, fallback reason, timings and tokens. They never hold question text, answers or PII.
 
-**Spend to date:** about $0.18 of the $2 the owner approved for testing and evals (seven eval runs and three live scorer runs). Live answers cost about $0.0001 each.
+**Spend to date:** about $0.18 of the $2 the owner approved for testing and evals (seven eval runs and three live scorer runs), all before the model was switched off. Live answers cost about $0.0001 each in LLM mode and nothing in local mode. The 19 Dec 07:33 live scorer runs made no model calls.
 
 **Rollback:**
 
-1. Set `MODEL_MODE=local` (instant).
-2. Or redeploy an earlier commit: `git checkout 5919f6e` (the previous LLM build, live 110/110 at 02:12), then run the deploy command below. Railway marks superseded deployments REMOVED, so redeploying from git is the reliable path.
+1. To change the model setting only: set `MODEL_MODE` to `local` or `llm` (restart only).
+2. To roll back the code: `git checkout 595f3e8` (the previous build, live 110/110 in LLM mode at 02:29), set `MODEL_MODE=llm` if you want the model back, then run the deploy command below. Railway marks superseded deployments REMOVED, so redeploying from git is the reliable path.
 
 **Deploy:**
 
@@ -116,13 +116,14 @@ The index fingerprint now covers the document hashes, the claims database, the p
   5. Type a question. It must not be spoken unless you press **Listen**.
   6. Sign out while an answer is being read. Speech should stop.
 - **Retrieval is lexical** (BM25, synonyms, links), not the SRD's E5 vectors: [Decision 10](../DECISIONS.md). On the 28 development questions the deciding clause is in the top five for 27 (96.4%) and first for 20 (71.4%); with link following all 28 are reached. The earlier "96.4%" counted link-following beyond rank five (89.3% direct). One direct miss remains (R07). These questions were used for tuning, so a sealed set is still needed ([TESTING.md](TESTING.md)).
-- **Free-credit eligibility is unverified.** The brief allows free tiers and free credits only. The live chain is paid under an owner-approved cap, and nothing in the repository shows where the OpenRouter credit came from. If it cannot be shown to be free credit, set `MODEL_MODE=local` (restart only; official 110/110 locally) or switch `LLM_CHAIN` to `:free` models with `LLM_ALLOW_PAID` unset.
+- **Free-credit eligibility is unverified, so the model is off.** The brief allows free tiers and free credits only. The earlier evaluation and live runs used a paid chain under an owner-approved cap, and nothing in the repository shows where the OpenRouter credit came from. On 19 Dec the live service was set to `MODEL_MODE=local` (official 110/110 live). Turning `llm` on reopens the question unless the credit is shown to be free, or `LLM_CHAIN` is switched to `:free` models with `LLM_ALLOW_PAID` unset.
 - **Regional authority uses the loss city as a proxy for the handling desk** (`app/events.py`). A desk transfer can change the applicable authority, and a missing timestamp is not the same as a late report. Treat regional decisions as advisory until the claims team confirms the desk and timestamps.
-- **What reaches the model provider.** Known names and recognised phone, email and Aadhaar patterns are masked. Claim references, user text and case facts are not. Synthetic data only.- **Sign-in is guest plus scrypt demo logins**, not Google Identity Services or Argon2id: [Decision 11](../DECISIONS.md).
+- **What reaches the model provider.** Known names and recognised phone, email and Aadhaar patterns are masked. Claim references, user text and case facts are not. Synthetic data only. The model is off on the live service now.
+- **Sign-in is guest plus scrypt demo logins**, not Google Identity Services or Argon2id: [Decision 11](../DECISIONS.md).
 - **The kit Dockerfile is unchanged on purpose** (PLAN: do not change the supplied Dockerfile). Its `LLM_CHAIN` default uses the kit's `url|model|KEY` format, which this app does not parse; the Railway variable overrides it, and if that variable were lost the entries would fail closed to local answers. Keep `LLM_CHAIN` set on the service.
 - **One replica only.** Sessions, the sign-in limiter and the circuit breaker live in one process and one SQLite volume. Scaling out needs the shared store in the hardening roadmap below.
 - **Evaluation size:** 216 turns across nine suites (earlier notes said 210). Only held-out 5 (6 turns) and red-team 2 (10) are fully unseen; the rest were used to find and fix issues, as disclosed in EVALUATION.md. The 12 probes and 10 validation questions added on 19 Dec are also seen now.
-- **Paid models in production** (REQ-10 deviation, owner-approved; [Decision 9](../DECISIONS.md)). The free chain failed the gate when the account's free quota (1,000/day) ran out mid-run.
+- **Paid models were used in evaluation and earlier live runs** (REQ-10 deviation, owner-approved; [Decision 9](../DECISIONS.md)), because the free chain failed the gate when the account's free quota (1,000/day) ran out mid-run. They are not in use now.
 - **The kit `/ask` trusts the caller's `user` object** (synthetic demo only, `SYNTHETIC_DEMO=1`). The engine checks it against the staff and customer tables, but real identity needs the signed-in UI.
 - **The model can reword but not overrule the engine.** If the router picks the wrong rule and the model rates the draft as matching, the wrong answer stands, with a citation. The intent check catches most of these, not all.
 
