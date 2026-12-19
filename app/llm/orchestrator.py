@@ -18,7 +18,7 @@ import time
 from typing import Callable
 
 from .. import access, config, dialogue, obs
-from ..answer import Reply, answer, refuse
+from ..answer import SMALLTALK_KINDS, Reply, answer, refuse
 from . import budget, guard, settings, tools
 from .client import LLMUnavailable, chat
 from .pii import Vault
@@ -74,8 +74,8 @@ def respond(question: str, user_id: str, role: str, conversation_id: str | None 
         return _tag(local, "local", fallback="disabled" if config.model_mode() == "llm" else None)
     if local.refused:
         return _tag(local, "local", reason="refusal_is_deterministic")
-    if local.kind == "greeting":
-        return _tag(local, "local", reason="greeting_is_deterministic")
+    if local.kind in SMALLTALK_KINDS:
+        return _smalltalk(p, local, session, t0)
     if any(any(x in s for x in tools.RESTRICTED_FILES) for s in local.sources):
         return _tag(local, "local", reason="restricted_evidence")
     # Only questions no rule matched go to the tool-using model. A handler's deliberate not_found (an unreadable fax,
@@ -111,6 +111,45 @@ def respond(question: str, user_id: str, role: str, conversation_id: str | None 
         budget.record(0, 0.0, fallback=True)
         obs.event("fallback", reason=type(e).__name__, route="agent" if agentic else "narrate")
         return _tag(local, "local", fallback=type(e).__name__)
+
+
+SMALLTALK_SYSTEM = """You are the LaneSure Claims Desk assistant for a motor insurer in India. The user sent a short social message; you are told its type, language and time of day. Write the reply: 1 or 2 short, warm sentences, in plain text.
+Types: greeting (welcome them and ask how you can help today), help (say of course and ask what they would like to know), thanks (say you are welcome and offer more help), bye (say goodbye and invite them back with questions on their policy or claim), ack (acknowledge briefly and offer more help), about (say who you are and what you do, then ask what they would like to know).
+Language: "english" means English; "hinglish" means simple Hinglish in Latin letters.
+Facts you may use, and no others: you are LaneSure's AI claims assistant; you answer questions about LaneSure motor policies and claims from LaneSure's documents and records; you cannot approve or change a claim.
+Hard rules: no digits, links, emails or phone numbers; no amounts, dates, deadlines, coverage statements or promises; no emojis; do not ask for personal details. Return only the reply."""
+
+
+def _smalltalk(p: access.Principal, local: Reply, session: str, t0: float) -> Reply:
+    """Greetings, thanks and the like. The model gets the type, language and time of day, never the user's text, so there is
+    nothing for it to follow or leak. Any failure returns the engine's fixed reply."""
+    cfg = settings.get()
+    if not cfg.narrate:
+        return _tag(local, "local", reason="narration_off")
+    why = budget.check(session or f"{p.role}:{p.id}")
+    if why:
+        budget.record(0, 0.0, fallback=True)
+        return _tag(local, "local", fallback=why)
+    hint = (local.display or {}).get("smalltalk", {})
+    try:
+        c = chat([{"role": "system", "content": SMALLTALK_SYSTEM},
+                  {"role": "user", "content": json.dumps({"type": local.kind, "language": hint.get("lang", "english"),
+                                                          "time_of_day": hint.get("part") or "any"})}],
+                 None, t0 + min(cfg.deadline_s, 6.0))
+        text = re.sub(r"\s+", " ", (c.message.get("content") or "")).strip()
+        bad = guard.check_smalltalk(text, local.kind)
+        if bad:
+            raise LLMUnavailable(f"check_{bad}")
+    except LLMUnavailable as e:
+        budget.record(0, 0.0, fallback=True)
+        obs.event("fallback", reason=e.reason, route="smalltalk")
+        return _tag(local, "local", fallback=e.reason)
+    except Exception as e:  # noqa: BLE001 - never let the model layer break a reply
+        budget.record(0, 0.0, fallback=True)
+        obs.event("fallback", reason=type(e).__name__, route="smalltalk")
+        return _tag(local, "local", fallback=type(e).__name__)
+    return _tag(Reply(text, None, [], False, {}, {}, local.kind), "llm", route="smalltalk", model=c.model,
+                tokens=c.tokens_in + c.tokens_out, usd=c.usd)
 
 
 def _narrate(question: str, p: access.Principal, local: Reply, deadline: float, progress: Progress,

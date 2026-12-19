@@ -137,3 +137,32 @@ def check_narration(candidate: str, draft: str, question: str, value, vault_toke
     if "not_found" == value and not re.search(r"\b(not|no|don't|doesn't|isn't|won't|can't|cannot|nahi|nahin|koi\b.*\bnahi)\b", candidate, re.I):
         return "not_found_changed"
     return None
+
+
+SMALLTALK_FACT_RE = re.compile(r"\b(?:guarantee[ds]?|promise[ds]?|approved|rejected|refund\w*|compensat\w*|coverage|covered|deadline|within|"
+                               r"premium|discount|free of charge)\b", re.I)
+SMALLTALK_LINK_RE = re.compile(r"https?:|www\.|@|\.com\b|\.in\b|\d|[\u20b9$]|\b(?:rs|inr)\b\.?", re.I)
+SMALLTALK_PLAIN_RE = re.compile(r"[^\x20-\x7E\u2018\u2019\u201C\u201D\u2013\u2014]")
+
+
+def check_smalltalk(text: str, kind: str) -> str | None:
+    """The model may only word a social reply. It states no facts, figures, links or promises, stays short and plain, and for
+    a greeting, a request for help or "who are you" it must offer help. Anything else falls back to the engine's fixed text."""
+    t = re.sub(r"\s+", " ", text or "").strip()
+    if not t:
+        return "empty"
+    if len(t) > 320:
+        return "too_long"
+    if SMALLTALK_LINK_RE.search(t):
+        return "figures_or_links"
+    if SMALLTALK_PLAIN_RE.search(t):
+        return "not_plain_text"
+    if BANNED_RE.search(t) or INJECTION_RE.search(t) or INJECTION_INPUT_RE.search(t):
+        return "banned_content"
+    if SMALLTALK_FACT_RE.search(t):
+        return "states_a_fact"
+    if len(re.findall(r"[.!?]+(?:\s|$)", t)) > 4:
+        return "too_many_sentences"
+    if kind in ("greeting", "help", "about") and "?" not in t:
+        return "no_offer_to_help"
+    return None

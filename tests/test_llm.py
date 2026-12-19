@@ -300,11 +300,65 @@ def test_refusals_never_reach_the_model():
     assert not f.calls
 
 
-def test_greeting_is_answered_locally_without_the_model():
-    f = use(Fake(say("should not be called")))
+def test_smalltalk_is_worded_by_the_model_without_seeing_the_users_text():
+    f = use(Fake(say("Hello! How can I help you with your LaneSure policy or claim today?")))
+    r = respond("Hello there!!", "CU-10001", "customer")
+    assert r.answer.startswith("Hello! How can I help") and r.sources == [] and r.value is None and not r.refused
+    assert r.meta["mode"] == "llm" and r.meta["route"] == "smalltalk"
+    sent = f.sent_text()
+    assert "there!!" not in sent and "greeting" in sent and not f.calls[0]["tools"]
+
+
+@pytest.mark.parametrize("q,kind,reply", [
+    ("thanks", "thanks", "You're welcome! Anything else I can help with?"),
+    ("bye", "bye", "Goodbye, and come back whenever you have a question about your policy or claim."),
+    ("I need some help", "help", "Of course! What would you like to know?"),
+    ("who are you", "about", "I'm LaneSure's AI claims assistant. What would you like to know?"),
+    ("namaste", "greeting", "Namaste! Main aapki kaise madad kar sakta hoon?"),
+])
+def test_smalltalk_kinds_reach_the_model_with_their_type(q, kind, reply):
+    f = use(Fake(say(reply)))
+    r = respond(q, "CU-10001", "customer")
+    assert r.meta["route"] == "smalltalk" and r.answer == reply
+    assert json.loads(f.calls[0]["messages"][-1]["content"])["type"] == kind
+
+
+@pytest.mark.parametrize("bad", [
+    "",                                                                   # empty
+    "Hi! Your claim CL-26-0000001 is approved, call 1800 123 456.",       # digits and an ID
+    "Hello! Visit www.lanesure.com for help. How can I help?",            # a link
+    "Hello! Your claim will be approved within the deadline. Anything else?",   # a promise and a fact
+    "Hello, welcome to LaneSure.",                                        # a greeting that does not offer help
+    "Hello! How can I help you today? 😊",                                # emoji
+    "Hi. " * 6 + "How can I help?",                                      # too many sentences
+    "Hello! " + "How can I help you today? " * 20,                        # too long
+])
+def test_bad_smalltalk_from_the_model_falls_back_to_the_fixed_reply(bad):
+    use(Fake(say(bad), say(bad)))
     r = respond("Hello", "CU-10001", "customer")
-    assert r.answer.startswith("Hi! How may I help you today?") and not r.refused
-    assert r.meta == {"mode": "local", "reason": "greeting_is_deterministic"} and not f.calls
+    assert r.answer.startswith("Hi! How may I help you today?") and r.meta["mode"] == "local"
+
+
+def test_smalltalk_outage_and_caps_fall_back_to_the_fixed_reply(monkeypatch):
+    use(Fake(Http(503), Http(503), Http(503), Http(503)))
+    r = respond("thanks", "CU-10001", "customer")
+    assert r.answer.startswith("You're welcome!") and r.meta["mode"] == "local"
+    f = use(Fake(say("never used")))
+    monkeypatch.setenv("LLM_DAILY_CALLS", "0")
+    r = respond("thanks", "CU-10001", "customer")
+    assert r.answer.startswith("You're welcome!") and r.meta["fallback"] == "daily_calls" and not f.calls
+
+
+def test_smalltalk_respects_the_narration_switch(monkeypatch):
+    monkeypatch.setenv("LLM_NARRATE", "0")
+    f = use(Fake(say("never used")))
+    assert respond("Hello", "CU-10001", "customer").meta["mode"] == "local" and not f.calls
+
+
+def test_check_smalltalk_accepts_a_plain_offer_of_help():
+    assert guard.check_smalltalk("Hi there! How can I help you today?", "greeting") is None
+    assert guard.check_smalltalk("You're welcome! Anything else?", "thanks") is None
+    assert guard.check_smalltalk("Goodbye! See you soon.", "bye") is None
 
 
 def test_restricted_evidence_never_reaches_the_model():

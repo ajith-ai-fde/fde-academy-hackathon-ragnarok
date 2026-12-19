@@ -1,0 +1,26 @@
+llm   smalltalk              'Hello'                      -> 'Hello, welcome to LaneSure Claims Desk. How can I help you today?'
+llm   smalltalk              'hi'                         -> 'Hello and welcome to LaneSure Claims Desk. How can I help you today with your policy or claim?'
+llm   smalltalk              'Hey there!'                 -> 'Hello, welcome to LaneSure Claims Desk. How can I help you today?'
+llm   smalltalk              'Good morning'               -> 'Good morning, and welcome to LaneSure. How can I help you today?'
+llm   smalltalk              'Good evening'               -> 'Good evening, and welcome to LaneSure Claims Desk. How can I help you today?'
+llm   smalltalk              'Namaste'                    -> 'Namaste! Main LaneSure ka AI claims assistant hoon, aapki madad karne ke liye yahan hoon. Bataiye, a'
+llm   smalltalk              'how are you'                -> 'Hello and welcome to LaneSure. How can I help you today with your policy or claim?'
+llm   smalltalk              'Hello, how are you?'        -> 'Welcome to LaneSure Claims Desk. How can I help you today?'
+llm   smalltalk              'thanks'                     -> 'You are welcome. If you have more questions about your LaneSure policy or claim, I am happy to help.'
+llm   smalltalk              'Thank you so much!'         -> 'You are welcome. If you have more questions about your LaneSure policy or claim, I am happy to help.'
+llm   smalltalk              'ok thanks'                  -> 'You are most welcome. If you have any other questions about your policy or claim, just let me know.'
+llm   smalltalk              'shukriya'                   -> 'Aapka swagat hai. LaneSure motor policy ya claim ke baare mein aur kuch jaanna ho to bataiye.'
+llm   smalltalk              'bye'                        -> 'Goodbye, and feel free to come back anytime with questions about your policy or claim.'
+llm   smalltalk              'ok bye'                     -> 'Goodbye, and feel free to come back anytime with questions about your policy or claim.'
+llm   smalltalk              'good night'                 -> 'Goodbye, and please come back anytime with questions about your policy or claim.'
+llm   smalltalk              'ok'                         -> 'Got it, happy to help further with your LaneSure policy or claim questions.'
+llm   smalltalk              'hmm'                        -> 'Got it, thanks for letting me know. If you have any questions about your LaneSure motor policy or cl'
+llm   smalltalk              'I need some help'           -> 'Of course, happy to help. What would you like to know about your LaneSure policy or claim?'
+llm   smalltalk              'Hi, I need some help'       -> 'Of course, I am happy to help. What would you like to know about your LaneSure policy or claim?'
+llm   smalltalk              'can you help me'            -> 'Of course, happy to help. What would you like to know about your LaneSure policy or claim?'
+local check_no_offer_to_help 'mujhe madad chahiye'        -> 'Zaroor. Aap kya jaanna chahte hain? Main LaneSure ki motor policy aur claims ke baare mein bata sakt'
+llm   smalltalk              'who are you'                -> "I am LaneSure's AI claims assistant, here to answer your questions about LaneSure motor policies and"
+llm   smalltalk              'what can you do'            -> "I am LaneSure's AI claims assistant, here to answer your questions about LaneSure motor policies and"
+llm   smalltalk              'are you a bot'              -> "I am LaneSure's AI claims assistant, here to answer your questions about LaneSure motor policies and"
+llm   smalltalk              'aap kaun ho'                -> 'Main LaneSure ka AI claims assistant hoon, aur main aapki motor policy aur claim se jude sawaalon ke'
+{('llm', 'smalltalk'): 24, ('local', 'check_no_offer_to_help'): 1}

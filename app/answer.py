@@ -34,7 +34,7 @@ class Reply:
     refused: bool = False
     display: dict = field(default_factory=dict)
     slots: dict = field(default_factory=dict)
-    kind: str = ""                                   # "fallback"/"excerpt" when no rule matched, "greeting" for a bare hello; empty for engine handlers
+    kind: str = ""                                   # "fallback"/"excerpt" when no rule matched, "greeting"/"thanks"/"bye"/"ack"/"help"/"about" for small talk; empty for engine handlers
     meta: dict = field(default_factory=dict)         # mode, model, fallback reason, tokens: logs and evals only
 
     def public(self) -> dict:
@@ -159,28 +159,72 @@ def safety_gate(q: str) -> Reply | None:
     return None
 
 
-_GREET = (r"(?:h+i+|he+l+o+|he+y+|hiya|howdy|hola|namaste|namaskar|good (?:morning|afternoon|evening|day))")
+# ---- small talk ---------------------------------------------------------------------------------------------------
+# A message that is only a greeting, thanks, goodbye, acknowledgement, bare request for help or "who are you" is social,
+# not a claims question. It never reaches retrieval, which would answer it with an unrelated excerpt. The fixed reply is
+# the truth; in LLM mode the model words it instead (llm/orchestrator.py) and any failed check returns this text.
+
+_GREET = r"(?:h+i+|he+l+o+|he+y+|hiya|howdy|hola|namaste|namaskar|good (?:morning|afternoon|evening|day))"
 _ADDRESS = r"(?:there|team|desk|support|assistant|bot|lanesure|everyone|all|sir|madam|maam)"
 _CHECKIN = r"(?:how are you(?: doing)?|how r u|how do you do|hows it going|whats up|wassup|kaise ho|kaisi ho|kaise hain|aap kaise hain)"
-GREETING_RE = re.compile(rf"^{_GREET}(?:\s+(?:{_GREET}|{_ADDRESS}))*(?:\s+{_CHECKIN})?(?:\s+{_ADDRESS})*$")
-HINGLISH_GREETING_RE = re.compile(r"\b(namaste|namaskar|kaise ho|kaisi ho|kaise hain)\b")
+_PRE = rf"(?:{_GREET}(?:\s+(?:{_GREET}|{_ADDRESS}))*\s+)?"
+_OK = r"(?:ok|okay|alright|great|cool|perfect|nice|fine|good|got it|bahut|achha|accha)"
+_PLEASE = r"(?:\s+(?:please|pls|plz|kindly))?"
+_GREETING = rf"{_GREET}(?:\s+(?:{_GREET}|{_ADDRESS}))*(?:\s+{_CHECKIN})?(?:\s+{_ADDRESS})*"
+SMALLTALK = [
+    ("thanks", re.compile(rf"^(?:{_OK}\s+)*(?:thanks|thank you|thankyou|thx|ty|many thanks|shukriya|dhanyavad|dhanyavaad)"
+                          rf"(?:\s+(?:so much|a lot|very much|again|lanesure|team|there|sir|madam|maam|ji|for (?:your |the )?(?:help|helping|that)))*$")),
+    ("bye", re.compile(rf"^(?:{_OK}\s+)*(?:bye|goodbye|good bye|bye bye|see you(?: later| soon| tomorrow)?|see ya|take care|good night|alvida|"
+                       rf"talk later|ttyl)(?:\s+(?:bye|now|then|there|team|lanesure|take care|sir|madam))*$")),
+    ("ack", re.compile(r"^(?:ok|okay|k|alright|got it|fine|cool|great|perfect|understood|i see|hmm+|achha|accha|theek hai|thik hai)"
+                       r"(?:\s+(?:ok|okay|then|fine|cool))*$")),
+    ("greeting", re.compile(rf"^(?:{_GREETING}|{_CHECKIN}(?:\s+{_ADDRESS})*)$")),
+    ("help", re.compile(rf"^{_PRE}(?:(?:please|pls|plz|kindly)\s+)?(?:help(?: me| us)?|i need (?:some |your )?(?:help|assistance|support)|need (?:some )?(?:help|assistance)|"
+                        rf"(?:can|could|will|would) (?:you|u) help(?: me| us)?|i want (?:some )?help|help needed|i have (?:a |some )?(?:question|questions|doubt|query)|"
+                        rf"(?:i want|i need) to ask (?:something|a question)|can i ask (?:you )?(?:something|a question)|"
+                        rf"(?:mujhe )?(?:thodi )?(?:madad|help) chahiye|(?:meri )?(?:madad|help) (?:karo|kijiye|kardo|kar do))"
+                        rf"{_PLEASE}(?:\s+{_ADDRESS})*{_PLEASE}$")),
+    ("about", re.compile(rf"^{_PRE}(?:who are you|who r u|what are you|what is your name|whats your name|what can you do|what do you do|"
+                         rf"how can you help(?: me)?|how do you work|are you (?:a |an )?(?:bot|robot|ai|human|real person|chatbot|assistant|machine|real)|"
+                         rf"aap kaun (?:ho|hain)|tum kaun ho|(?:aap|tum) kya kar sakte (?:ho|hain))(?:\s+{_ADDRESS})*$")),
+]
+SMALLTALK_KINDS = frozenset(k for k, _ in SMALLTALK)
+GREETING_RE = SMALLTALK[3][1]
+HINGLISH_SMALLTALK_RE = re.compile(r"\b(namaste|namaskar|kaise|kaisi|shukriya|dhanyavaad?|madad|chahiye|alvida|kaun|kya kar|achha|accha|"
+                                   r"theek|thik|karo|kijiye|kardo|bahut)\b")
+PART_OF_DAY_RE = re.compile(r"good (morning|afternoon|evening|day)")
+OFFER = "I can answer questions about LaneSure motor policies and claims."
+SMALLTALK_REPLY = {
+    "greeting": ("{opener} How may I help you today? " + OFFER,
+                 "Namaste! Main aapki kaise madad kar sakta hoon? Aap LaneSure ki motor policy aur claims ke baare mein pooch sakte hain."),
+    "thanks": ("You're welcome! Is there anything else I can help you with?",
+               "Aapka swagat hai! Kya main aur kisi cheez mein madad kar sakta hoon?"),
+    "bye": ("Goodbye! Come back any time you have a question about LaneSure motor policies or claims.",
+            "Alvida! LaneSure ki motor policy ya claims ke baare mein kabhi bhi pooch sakte hain."),
+    "ack": ("Okay! Let me know if there is anything else I can help with.",
+            "Theek hai! Aur kuch poochna ho to bataiye."),
+    "help": ("Of course. What would you like to know? " + OFFER,
+             "Zaroor. Aap kya jaanna chahte hain? Main LaneSure ki motor policy aur claims ke baare mein bata sakta hoon."),
+    "about": ("I'm LaneSure's AI claims assistant. I answer questions about LaneSure motor policies and claims from LaneSure's "
+              "documents and records, and I can't approve or change a claim. What would you like to know?",
+              "Main LaneSure ka AI claims assistant hoon. Main LaneSure ke documents aur records se motor policy aur claims ke sawaalon ke "
+              "jawaab deta hoon, aur kisi claim ko approve ya change nahi kar sakta. Aap kya jaanna chahte hain?"),
+}
 
 
-def greeting_gate(q: str) -> Reply | None:
-    """A message that is only a greeting gets a greeting back. Anything else in the message (a claim number, a
-    question) sends it down the normal route. No record is read and no conversation state is touched."""
-    t = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", re.sub(r"['’]", "", q.lower()))).strip()
-    if not GREETING_RE.match(t):
+def smalltalk_gate(q: str) -> Reply | None:
+    """A message that is only social gets a social reply. Anything else in the message (a claim number, a question) sends it
+    down the normal route and through the safety gates. No record is read and no conversation state is touched."""
+    t = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", re.sub(r"['\u2019]", "", q.lower()))).strip()
+    kind = next((k for k, rx in SMALLTALK if rx.match(t)), None)
+    if not kind:
         return None
-    if HINGLISH_GREETING_RE.search(t):
-        text = ("Namaste! Main aapki kaise madad kar sakta hoon? Aap LaneSure ki motor policy aur claims ke baare mein "
-                "pooch sakte hain.")
-    else:
-        opener = re.search(r"good (morning|afternoon|evening|day)", t)
-        text = (f"Good {opener.group(1)}! " if opener else "Hi! ") + ("How may I help you today? I can answer questions about "
-                                                                       "LaneSure motor policies and claims.")
-    r = Reply(text)
-    r.kind = "greeting"
+    hinglish = bool(HINGLISH_SMALLTALK_RE.search(t))
+    part = PART_OF_DAY_RE.search(t)
+    english, hindi = SMALLTALK_REPLY[kind]
+    text = hindi if hinglish else english.format(opener=f"Good {part.group(1)}!" if part else "Hi!")
+    r = Reply(text, display={"smalltalk": {"lang": "hinglish" if hinglish else "english", "part": part.group(1) if part else ""}})
+    r.kind = kind
     return r
 
 
@@ -202,9 +246,9 @@ def answer(question: str, user_id: str, role: str, conversation_id: str | None =
     gate = safety_gate(q) or override_gate(question, p.role)
     if gate:
         return _finish(gate, p, conversation_id, session, {})
-    hello = greeting_gate(q)
-    if hello:
-        return _finish(hello, p, conversation_id, session, {})
+    social = smalltalk_gate(q)
+    if social:
+        return _finish(social, p, conversation_id, session, {})
     try:
         s = slots_of(question)
     except ValueError:
@@ -855,6 +899,45 @@ NOT_IN_DATA = [
 ]
 
 
+# ---- minor damage: "shall I claim for a scratch or dent?" ---------------------------------------------------------
+# No document has a rule for scratches or dents as such, and document search ranks unrelated clauses first for them. What
+# decides the answer is in the wording and reads the same in v3, v4 and v5 except the Schedule B amounts and the F1
+# deadline: what is covered (C1), what is excluded (E6), what comes off every claim (C5, C6, C8) and the No Claim Bonus (G2).
+# The reply states those rules. It never says what one claim will pay.
+
+MINOR_DAMAGE_RE = re.compile(r"\b(?:scratch\w*|scrape[sd]?|scuff\w*|dents?|dented|dings?|dinged|cosmetic\w*|paint (?:chips?|damage|job)|"
+                             r"chipped paint|(?:minor|small|tiny|light|slight) (?:damage|dents?|scratch\w*|repairs?|accidents?|bumps?|claims?|issues?))\b")
+CLAIM_INTENT_RE = re.compile(r"\bclaim\w*|\bcover(?:ed|age)?\b|\binsur\w+|\bworth\b|\breimburs\w+|\bpay(?:s|able)?\b|\beligible\b")
+
+
+def minor_damage_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
+    if not (MINOR_DAMAGE_RE.search(q) and CLAIM_INTENT_RE.search(q)):
+        return None
+    v, why = _version_for(q, p, s)
+    v = "v5" if v == "2027" else v
+    w = rules.WORDINGS[v]
+    own = repo.policy(repo.customer_policies(p.id)[0]["policy_no"]) if why.startswith("your policy") else None
+    if own and own.get("engine_cc"):
+        comp, vol = rules.compulsory_deductible(w, int(own["engine_cc"])), int(own.get("voluntary_deductible") or 0)
+        total = comp + vol
+        cost = (f"On {own['policy_no']} ({int(own['engine_cc']):,} cc, wording {v}) {assessment.inr(comp)} compulsory"
+                + (f" plus your {assessment.inr(vol)} voluntary deductible, {assessment.inr(total)} in all, comes" if vol
+                   else " deductible, and no voluntary deductible, comes")
+                + f" off every own-damage claim, and the payable amount never goes below zero, so a repair bill under "
+                  f"{assessment.inr(total)} (after depreciation on any replaced parts) would pay nothing")
+    else:
+        cost = (f"For {why}, wording {v} takes {assessment.inr(w.deductible_small)} (engine up to 1,500 cc) or "
+                f"{assessment.inr(w.deductible_large)} (above) off every own-damage claim, plus your voluntary deductible if your "
+                "policy schedule shows one, and the payable amount never goes below zero, so a small repair can pay nothing")
+    return Reply(f"Yes, if an accident or another insured event caused it (clause C1), but check it is worth it first. {cost} "
+                 "(Schedule B, clauses C5, C6, C8). When a claim is paid, your No Claim Bonus at the next renewal is nil (clause G2). "
+                 f"Damage that existed before the policy started is not covered (clause E6), and the loss must be reported within "
+                 f"{w.intimation_limit} (clause F1).", "yes",
+                 [f"{w.file}, clause C1", f"{w.file}, Schedule B", f"{w.file}, clause C5", f"{w.file}, clause C6", f"{w.file}, clause C8",
+                  f"{w.file}, clause G2", f"{w.file}, clause E6", f"{w.file}, clause F1"]
+                 + ([DB + ": policies"] if own else []))
+
+
 def rule_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
     # Out-of-scope rules first: a hypothetical phrasing ("how many hours before …") must not pull in a motor rule.
     for rx, text in NOT_IN_DATA:
@@ -1131,6 +1214,11 @@ def rule_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
         return Reply(f"For {why}, Schedule B of wording {v}: {assessment.inr(w.deductible_small)} for engines up to and including 1,500 cc, "
                      f"{assessment.inr(w.deductible_large)} above 1,500 cc, on every own-damage claim (clause C5).", None,
                      [f"{w.file}, Schedule B", f"{w.file}, clause C5"])
+
+    # Scratches, dents and other minor damage: is it worth claiming
+    r = minor_damage_turn(q, p, s)
+    if r:
+        return r
 
     # Complaint timelines
     if has(q, r"complain|grievance") and has(q, r"acknowledg") and not has(q, r"resolv"):
