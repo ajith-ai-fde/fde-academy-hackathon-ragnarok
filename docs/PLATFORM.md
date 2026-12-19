@@ -1,6 +1,6 @@
 # Model, budget and hosting decisions
 
-Planning snapshot for 18 December 2026. Prices, model availability and free eligibility can change. Account balances and eligibility are unverified. The [brief](../hackathon/START_HERE.md) allows free tiers and free credits only.
+Planning snapshot for 18 December 2026. The shipped model chain differs: see [Decision 9](../DECISIONS.md) and the Operations table in [HANDOFF.md](HANDOFF.md). Prices, model availability and free eligibility can change. Account balances and eligibility are unverified. The [brief](../hackathon/START_HERE.md) allows free tiers and free credits only.
 
 ## OpenRouter backend
 

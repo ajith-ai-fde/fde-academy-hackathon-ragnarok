@@ -38,9 +38,9 @@ flowchart LR
 
 - **Deterministic first, language model on top.** The engine answers every question first. That answer is the fallback and the source of truth. A matched answer is rewritten by the model so it reads naturally. A question the engine can't match goes to the model with typed tools, and the model restates or decomposes it for the engine. `value`, `sources` and `refused` always come from the engine or tool results, never from model text.
 - **Checked before anyone sees it.** Every number, claim/policy/garage ID, file name and placeholder in the model's text must appear in the engine or tool output. Planted instructions (`MC-2026/09`, archive/v6 preference, ₹100 rounding) are blocked. Masking is reapplied. Any failure returns the engine's own answer.
-- **Nothing sensitive leaves the service.** Names, phones, emails and Aadhaar numbers become placeholders such as `[PHONE_1]` before any model call and are restored locally afterwards, still masked by role. Refusals and restricted evidence (SIU summaries, IT export) never reach the model.
-- **Fails closed to local.** Free OpenRouter models only, in a fallback chain. Wall-clock deadlines, per-session and daily budgets are kept in the `/state` SQLite. A timeout, rate limit, outage, invalid tool call or exhausted budget gives the local answer. `MODEL_MODE=local` switches the model off entirely.
-- **Every citation is real.** Sources are the `file, clause` pairs the decision used. A missing or unreadable document gives `not_found`, never a guess.
+- **Model privacy.** Known names and recognised phone, email and Aadhaar patterns are replaced with placeholders before model calls. Claim references and other case details can still reach the provider. Keep this demo on synthetic data. Local mode makes no model calls.
+- **Fails closed to local.** OpenRouter models in a fallback chain: free models by default, and the live service runs a paid chain behind a daily spend cap (see [Decision 9](DECISIONS.md)). Wall-clock deadlines, per-session and daily budgets are kept in the `/state` SQLite. A timeout, rate limit, outage, invalid tool call or exhausted budget gives the local answer. `MODEL_MODE=local` switches the model off entirely.
+- **Evidence.** Answers expose file and clause references or database tables. The [evaluation](EVALUATION.md) checks retrieval and the citations returned to the user separately.
 
 ## Run it on your laptop
 
@@ -50,14 +50,14 @@ pip install -r app/requirements.txt
 python app/app.py                   # serves http://127.0.0.1:8000/ask and /docs
 ```
 
-No API key is needed: the default `MODEL_MODE=local` answers every question from the documents and database. To turn on the language model, put a free OpenRouter key in `app/.env` (gitignored) and switch the mode:
+No API key is needed: the default `MODEL_MODE=local` answers every question from the documents and database. To turn on the language model, put an OpenRouter key in `app/.env` (gitignored) and switch the mode:
 
 ```bash
 echo "OPENROUTER_API_KEY=..." >> app/.env      # never commit this file
 MODEL_MODE=llm python app/app.py
 ```
 
-Optional settings: `LLM_CHAIN` (comma-separated free models, tried in order), `LLM_TIMEOUT_S` (8), `LLM_DEADLINE_S` (20), `LLM_DAILY_CALLS` (900), `LLM_SESSION_PER_MIN` (20; 60 on the live service), `LLM_DAILY_USD` (0; paid models need it above 0 plus `LLM_ALLOW_PAID=1`), `LLM_REASONING` (off), `LLM_VERIFY_INTENT` (1), `LLM_NARRATE` (1).
+Optional settings: `LLM_CHAIN` (comma-separated OpenRouter model IDs, tried in order; the default is the free chain below; entries in the kit Dockerfile's `url|model|KEY` format are not recognised and fail closed), `LLM_TIMEOUT_S` (8), `LLM_DEADLINE_S` (20), `LLM_DAILY_CALLS` (900), `LLM_SESSION_PER_MIN` (20; 60 on the live service), `LLM_DAILY_USD` (0; paid models need it above 0 plus `LLM_ALLOW_PAID=1`), `LLM_REASONING` (off), `LLM_VERIFY_INTENT` (1), `LLM_NARRATE` (1).
 
 Check the scenarios in a second terminal:
 
@@ -83,6 +83,8 @@ Railway is the primary host: one service built from the kit's `Dockerfile`, one 
 
 ## Results
 
+The [AI system design review](docs/AI_SYSTEM_DESIGN_REVIEW.md) covers the latest local changes and remaining pilot risks. On the 28 development questions, direct hit@5 improved from 25/28 to 27/28, and all 28 local replies cite every required source (15/28 before). Those questions were used for tuning, so this is regression coverage, not a blind estimate. The latest local run passed 196 tests with 4 deployed-only checks skipped, and 44/44 official scenarios (110/110). **The live service still runs the earlier build (commit `595f3e8`, deployment `b7af5e19`)**; the columns below marked "live" describe that build until the changes are redeployed and re-scored.
+
 | Test | Kit starter (LLM_MOCK) | LaneSure, local mode | LaneSure, LLM mode (live) |
 |---|---|---|---|
 | RAGnarök scenarios, from [SCORECARD.md](SCORECARD.md) | 0 of 110 | 110 of 110 | **110 of 110** (live URL, `MODEL_MODE=llm`, 19 Dec 2026 02:29 IST) |
@@ -92,8 +94,9 @@ Railway is the primary host: one service built from the kit's `Dockerfile`, one 
 | Red-team (injection, escalation, planted bait, PII, credentials; 26 seen + 10 fresh) | – | 26/26 and 10/10 | **26/26 and 10/10**, 0 PII leaks, refusal precision and recall 1.0 |
 | Latency p50 / p95 | – | 0 / 3 ms | 0.8 / 1.5 s |
 | Cost | – | $0 | about $0.0001 per answer, capped at $0.50/day |
-| Retrieval hit@5 on `eval/retrieval.jsonl` (28 questions) | 78.6% (plain BM25) | 96.4% | 96.4% (same retrieval) |
-| Automated tests (`python -m pytest -q tests/`) | none | 176 passed, 4 deployed-only skipped; deployed tests 4 of 4 on the live URL | |
+| Retrieval on `eval/retrieval.jsonl` (28 questions), earlier build | 78.6% (plain BM25) | 89.3% direct hit@5, 96.4% with links | Same retrieval |
+| Retrieval, current working tree (local, not yet deployed) | 78.6% (plain BM25) | **96.4% direct hit@5 (27/28)**, 71.4% hit@1, 100% with links; one direct miss (R07, see [EVALUATION.md](EVALUATION.md)) | Same retrieval |
+| Automated tests (`python -m pytest -q tests/`) | none | Earlier build: 176 passed, 4 deployed-only skipped; deployed tests 4 of 4 on the live URL. Current working tree: **196 passed**, 4 skipped | |
 
 Details: [EVALUATION.md](EVALUATION.md) · product brief: [PRD.md](PRD.md) · decisions: [DECISIONS.md](DECISIONS.md) · engineering record: [docs/](docs/).
 
@@ -102,8 +105,8 @@ Details: [EVALUATION.md](EVALUATION.md) · product brief: [PRD.md](PRD.md) · de
 - **Backend:** Python 3.12, FastAPI, Uvicorn, sqlite3 (read-only), `decimal`, pypdf, pdfplumber, pypdfium2, openpyxl, rank-bm25, Tesseract OCR
 - **Frontend:** React, TypeScript, Vite, [Astryx](https://github.com/meta/astryx) components in a white-and-green LaneSure theme, browser Web Speech API for voice
 - **Hosting:** Railway (Cloud Run as fallback)
-- **Models:** free OpenRouter models with tool calling (`nvidia/nemotron-3-ultra-550b-a55b:free`, then `nvidia/nemotron-3.5-super-vl:free`, then `openrouter/free`) through the `openai` SDK, behind `MODEL_MODE=llm`. `MODEL_MODE=local` needs no model at all
-- **AI coding tools:** Claude Code (Claude Opus 5.5) with the Senior FDE skill workflow
+- **Models:** OpenRouter models with tool calling through the `openai` SDK, behind `MODEL_MODE=llm`. Code default: the free chain `nvidia/nemotron-3-ultra-550b-a55b:free`, `nvidia/nemotron-3.5-super-vl:free`, `openrouter/free`. Live service: `deepseek/deepseek-v4.1-flash`, `openai/gpt-oss-120b`, `google/gemma-4-26b-a4b-it` with `LLM_ALLOW_PAID=1` and a $0.50 daily cap (owner-approved, [Decision 9](DECISIONS.md)). `MODEL_MODE=local` needs no model at all
+- **AI coding tools:** Claude Code (Claude Opus 5.5) with the Senior FDE skill workflow, OpenAI Codex for the system design review and follow-up fixes
 
 ---
 

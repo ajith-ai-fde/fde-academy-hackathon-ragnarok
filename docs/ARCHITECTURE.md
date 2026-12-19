@@ -5,18 +5,18 @@ Read the [use cases](uml/use-case.mmd), [logical data model](uml/data-model.mmd)
 ```mermaid
 flowchart LR
   Files["LaneSure files"] --> Parse["Offline extraction and visual checks"]
-  Parse --> Index["Clauses, vectors and dated links"]
+  Parse --> Index["Clauses, terms and dated links"]
   UI["Astryx chat and voice"] --> Session["Verified UI session"]
   Session --> Gate["Scope and intent"]
   Runner["Synthetic POST /ask"] --> Gate
   Gate --> Query["Bound read-only queries"]
   Query --> DB[("SQLite")]
-  Gate --> Search["Hybrid retrieval"]
+  Gate --> Search["Lexical retrieval with synonyms and links"]
   Index --> Search
   DB --> Decide["Rules and exact arithmetic"]
   Search --> Decide
   Decide --> Check["Check evidence and mask"]
-  Decide -.-> Draft["Optional redacted Qwen draft"]
+  Decide -.-> Draft["Optional redacted model draft"]
   Draft --> Check
   Check --> Output["JSON, evidence and safe speech"]
 ```

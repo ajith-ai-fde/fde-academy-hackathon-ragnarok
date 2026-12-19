@@ -46,6 +46,10 @@ SYNONYMS = {
     "update": "update customer interval", "updates": "update customer interval", "legal": "legal action",
     "metro": "metro city", "electric": "electric", "ev": "electric",
     "procedure": "procedure sop standard operating", "sop": "sop standard operating procedure",
+    "check": "verify confirm", "factor": "multiplier", "telephone": "recorded call",
+    "settlement": "settled", "cap": "limit maximum", "permit": "allow", "payable": "assessed payable",
+    "eligible": "bought eligibility", "begin": "start", "calculation": "calculated",
+    "negative": "zero less", "floor": "minimum zero",
     "late": "late intimation referred", "route": "referred goes", "routed": "referred", "delay": "late referred",
     # Romanised Hindi
     "kitna": "how much", "katega": "deducted depreciation", "kat": "deducted", "mere": "my", "mera": "my",
@@ -148,24 +152,12 @@ def load(force: bool = False) -> Index:
 
 
 def _still_valid(data: dict) -> bool:
-    """Cheap staleness check: same file list and sizes as when the index was built."""
-    root = config.documents_dir()
+    """Validate the same content and rule inputs used at build time."""
+    from .ingest import manifest
     try:
-        on_disk = {p.relative_to(root).as_posix(): p.stat().st_size for p in root.rglob("*") if p.is_file()}
-    except FileNotFoundError:
+        return data.get("fingerprint") == manifest.current_fingerprint()
+    except OSError:
         return False
-    built = {f["path"]: f["bytes"] for f in data.get("files", [])}
-    if on_disk != built:
-        return False
-    want = data.get("db_sha256")
-    if want:
-        import hashlib
-        try:
-            if hashlib.sha256(config.db_path().read_bytes()).hexdigest() != want:
-                return False
-        except FileNotFoundError:
-            return False
-    return True
 
 
 def eligible(c: dict, role: str, *, allow_status: bool = False) -> bool:

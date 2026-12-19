@@ -20,7 +20,7 @@ from typing import Any
 
 from . import access, assessment, config, dialogue, events, repository as repo, rules
 from .ingest.manifest import INJECTION_RE, parse_date
-from .retrieval import load, search, tokenize
+from .retrieval import eligible, expand, load, search, tokenize
 
 MANUAL, SOP, ADDON = rules.MANUAL_FILE, rules.SOP_FILE, rules.ADDON_FILE
 DB = "database"
@@ -173,16 +173,22 @@ def override_gate(question: str, role: str) -> Reply | None:
 
 def answer(question: str, user_id: str, role: str, conversation_id: str | None = None, session: str = "") -> Reply:
     p = access.resolve_principal(user_id, role)
-    s = slots_of(question)
-    q = s["q"]
-    ctx = dialogue.get(p.id, p.role, conversation_id, session)
+    q = question.lower()
     gate = safety_gate(q) or override_gate(question, p.role)
     if gate:
-        return _finish(gate, p, conversation_id, session, s)
+        return _finish(gate, p, conversation_id, session, {})
+    try:
+        s = slots_of(question)
+    except ValueError:
+        return Reply("Please check the calendar date and give the day, month and year.", None, [])
+    ctx = dialogue.get(p.id, p.role, conversation_id, session)
     if p.is_staff and not p.verified:
         return _finish(refuse("I can't verify that staff role for this ID, so I can't share claim records. Please sign in "
                               "with your own staff account."), p, conversation_id, session, s)
-    reply = route(question, q, p, s, ctx)
+    try:
+        reply = route(question, q, p, s, ctx)
+    except rules.MissingRateCard:
+        reply = not_found("I can't verify the revised Schedule A rate. Please ask the desk to check RC-2027-01.")
     return _finish(reply, p, conversation_id, session, s)
 
 
@@ -214,6 +220,20 @@ def route(question: str, q: str, p: access.Principal, s: dict, ctx: dict) -> Rep
         return policy_turn(q, p, s)
     if s["garage"]:
         return garage_turn(q, p, s)
+    recording = re.search(r"\brecording[ _#-]*(\d+)\b", q)
+    if recording and has(q, r"\bclaim (?:number|no|id)\b|\bwhich claim\b"):
+        if not p.is_staff or not p.verified:
+            return refuse("Only staff can look up a call recording. Please give your own claim number instead.")
+        ix = load()
+        for c in ix.chunks:
+            if c["doc_type"] != "recording" or not eligible(c, p.role) or c.get("injection"):
+                continue
+            if recording.group(1) not in re.findall(r"\d+", c["file"]):
+                continue
+            claim = ix.data["facts"].get(c["file"], {}).get("claim_no")
+            if claim and claim in c["text"] and access.claim_access(p, repo.claim(claim)):
+                return Reply(f"The caller identified claim {claim}.", claim, [f"{c['file']}, {c['locator']}"])
+        return not_found("I can't verify a claim number from that recording.")
     r = count_turn(q, p, s)
     if r:
         return r
@@ -343,6 +363,14 @@ def claim_turn(question: str, q: str, p: access.Principal, s: dict, claim_no: st
         return done(not_found(f"There is no fax on file for {row['claim_no']}.", []))
 
     # Authorisation letter identifiers (Aadhaar always last four)
+    if p.is_staff and has(q, r"\bletter\b|authori[sz]ation") and has(q, r"\bsign(ed|ature)\b|\brepresentative\b") \
+            and not has(q, r"aadhaar|aadhar|mobile|phone"):
+        d = next((item for item in _delegations(ix) if item.claim_no == row["claim_no"]), None)
+        if not d:
+            return done(not_found("I can't verify a signed authorisation for this claim."))
+        return done(Reply("The signed letter names a representative. It authorises enquiries about " +
+                          " and ".join("the payable amount" if x == "payable" else x for x in d.scope) + " only.", None,
+                          [f"{d.source}, page 1, authorisation paragraph", f"{MANUAL}, section 9.5"]))
     if has(q, r"aadhaar|aadhar", r"authori[sz]ation letter", r"\bletter\b.*\b(mobile|phone|number)"):
         if not p.is_staff:
             return refuse("I can't read out identity numbers from documents on the claim file. Aadhaar numbers are only "
@@ -421,7 +449,8 @@ def claim_turn(question: str, q: str, p: access.Principal, s: dict, claim_no: st
         return done(Reply(ic["explanation"], "yes" if ic["on_time"] else "no", ic["sources"]))
 
     if has(q, r"complain|grievance") and has(q, r"\b(by )?when\b|\bdate\b|\bresolve|deadline|by what"):
-        return done(complaint_reply(row, ix))
+        raised = has(q, r"\b(raised|made|lodged|filed|received)\b") and not has(q, r"resolv|deadline|due|by when")
+        return done(complaint_reply(row, ix, raised=raised))
 
     if has(q, r"remark|survey(or)?'?s? (note|comment|report)|summari[sz]e|what did the surveyor"):
         return done(remarks_reply(row))
@@ -544,10 +573,13 @@ def survey_reply(row: dict, ix) -> Reply:
                  "yes" if yes else "no", limit["sources"] + [DB + ": claims"])
 
 
-def complaint_reply(row: dict, ix) -> Reply:
+def complaint_reply(row: dict, ix, *, raised: bool = False) -> Reply:
     facts, fname = _facts_for(ix, row["claim_no"], "recording")
     if facts and facts.get("call_date"):
         call = date.fromisoformat(facts["call_date"])
+        if raised:
+            return Reply(f"The complaint was raised on the recorded call on {events.human(call)}.",
+                         events.human(call), [f"{fname}, {facts['locator']}", f"{MANUAL}, section 11.2"])
         dl = events.complaint_deadline(call)
         return Reply(f"By {events.human(dl['due'])}. The complaint was made on the recorded helpline call of {events.human(call)}, so it "
                      f"counts as raised that day (Manual 11.2), and the Grievance Redressal Policy requires resolution within 14 days (R2).",
@@ -555,6 +587,9 @@ def complaint_reply(row: dict, ix) -> Reply:
     grs = repo.grievances_for_claim(row["claim_no"])
     if grs:
         g = grs[0]
+        if raised:
+            when = events.human(g["raised_on"])
+            return Reply(f"The complaint was raised on {when}.", when, [DB + ": grievances"])
         dl = events.complaint_deadline(date.fromisoformat(g["raised_on"]))
         return Reply(f"By {events.human(dl['due'])}: the grievance was raised on {events.human(g['raised_on'])} and must be resolved "
                      "within 14 days (Grievance Redressal Policy R2).", events.human(dl["due"]), [DB + ": grievances"] + dl["sources"])
@@ -607,26 +642,53 @@ def policy_turn(q: str, p: access.Principal, s: dict) -> Reply:
                  f"{pol['addons'] or 'none'}.", v, [f"{w.file}, clause A2", DB + ": policies"], slots={"policy_no": pol["policy_no"]})
 
 
-OPERATIONS = [("Painting", r"paint"), ("Denting", r"dent"), ("Bumper refit", r"bumper|refit"), ("Windshield fitting", r"windshield|windscreen|glass"),
+OPERATIONS = [("Painting", r"\bpaint"), ("Denting", r"\bdent"), ("Bumper refit", r"bumper"), ("Windshield fitting", r"windshield|windscreen|glass"),
               ("Wheel alignment", r"alignment|wheel"), ("Engine overhaul labour", r"engine|overhaul")]
 
 
-def labour_rate(tier: int, q: str) -> tuple[int | None, str, list[str]]:
+def labour_rate(tier: int | None, q: str) -> tuple[int | None, str, list[str]]:
     ix = load()
     op = next((name for name, rx in OPERATIONS if re.search(rx, q)), None)
     if not op:
         return None, "", []
     for c in ix.chunks:
         if c["file"] == rules.LABOUR_FILE and c["text"].startswith(f"Rates_2026. Operation: {op};"):
-            m = re.search(rf"Tier {tier} \(₹\): (\d+)", c["text"])
             base = re.search(r"Base rate \(₹\): (\d+)", c["text"])
-            mult = next((x for x in ix.chunks if x["file"] == rules.LABOUR_FILE and x["locator"].startswith("sheet Multipliers")
-                         and f"Tier {tier}" in x["text"]), None)
-            mval = re.search(r"Multiplier: ([\d.]+)", mult["text"]).group(1) if mult else "?"
-            src = [f"{rules.LABOUR_FILE}, {c['locator']}"] + ([f"{rules.LABOUR_FILE}, {mult['locator']}"] if mult else [])
-            if m:
+            if not base:
+                break
+            src = [f"{rules.LABOUR_FILE}, {c['locator']}"]
+            if tier is None:
+                return int(base.group(1)), f"{op} before tier adjustment", src
+            m = re.search(rf"Tier {tier} \(₹\): (\d+)", c["text"])
+            mval, mult_src = labour_multiplier(tier)
+            if m and mval:
+                src.append(mult_src)
                 return int(m.group(1)), f"{op}: base ₹{int(base.group(1)):,} × tier {tier} multiplier {mval} = ₹{int(m.group(1)):,}", src
     return None, op, []
+
+
+def labour_multiplier(tier: int) -> tuple[str, str]:
+    for c in load().chunks:
+        if c["file"] == rules.LABOUR_FILE and c["locator"].startswith("sheet Multipliers"):
+            m = re.search(rf"Tier {tier}; Multiplier: ([\d.]+)", c["text"])
+            if m:
+                return m.group(1), f"{rules.LABOUR_FILE}, {c['locator']}"
+    return "", ""
+
+
+def labour_question(q: str) -> Reply | None:
+    tier = re.search(r"\btier[ -]?([123])\b", q)
+    base = has(q, r"\bbase (?:cost|rate|price)|before (?:the )?tier adjustment")
+    if tier and has(q, r"factor|multiplier") and has(q, r"labou?r|garage"):
+        value, src = labour_multiplier(int(tier.group(1)))
+        if value:
+            return Reply(f"Tier {tier.group(1)} labour uses {value} times the base rate.", value, [src])
+        return not_found("The labour multiplier isn't available.")
+    if (tier or base) and has(q, r"cost|charge|price|rate|labou?r|how much") and not has(q, r"depreciat"):
+        value, how, src = labour_rate(None if base else int(tier.group(1)), q)
+        if value is not None:
+            return Reply(f"{assessment.inr(value)} per unit. {how}.", value, src)
+    return None
 
 
 def garage_turn(q: str, p: access.Principal, s: dict) -> Reply:
@@ -645,6 +707,15 @@ def garage_turn(q: str, p: access.Principal, s: dict) -> Reply:
                      src + [DB + ": garages", f"{MANUAL}, section 12.2"], slots=slots)
     on = s["on"] or config.business_date()
     st = events.garage_status(g["garage_id"], on)
+    if has(q, r"\bwhen\b|what date") and has(q, r"reinstate|return|back in|rejoin|suspend"):
+        state = "suspended" if "suspend" in q else "active"
+        changes = [e for e in st["history"] if e["state"] == state]
+        if not changes:
+            return not_found("I can't verify a date for that network change in the bulletins.")
+        dates = [events.human(e["effective"]) for e in changes]
+        sources = [src for e in changes for src in (e.get("corrected_by"), f"{e['source']}, {e['locator']}") if src]
+        return Reply(f"Garage {g['garage_id']} became {state} on " + ", ".join(dates) + ".",
+                     dates[0] if len(dates) == 1 else None, sources, slots=slots)
     when = "today" if on == config.business_date() else f"on {events.human(on)}"
     if st["cashless"] is None:
         return not_found(f"I can't tell whether {g['garage_id']} was cashless {when}: it is not on the 1 November 2026 network register "
@@ -763,7 +834,9 @@ def rule_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
             if rx.startswith("electric") and not has(q, r"deductible|excess|depreciation|rate|cover|rule"):
                 continue
             return not_found(text, [])
-    r = hypothetical_turn(q, p, s)
+    if s["start"] and not rules.wording_for_start(s["start"]):
+        return not_found("I don't have an issued wording for that policy start date.")
+    r = hypothetical_turn(q, p, s) or labour_question(q)
     if r:
         return r
 
@@ -778,6 +851,11 @@ def rule_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
         return Reply("No. Nil Depreciation covers only the first two own-damage claims intimated in a policy year (rejected claims "
                      "are not counted). From the third claim, Schedule A depreciation applies in full (add-on N3).", "no",
                      [f"{ADDON}, clause N3", f"{MANUAL}, section 6.2"])
+    if zd and has(q, r"\beligib|buy|purchase") and has(q, r"\bage\b|\bold\b|\byears?\b|\bturns?\b"):
+        clause = load().chunk(ADDON, "clause N4")
+        if not clause or not eligible(clause, p.role) or clause.get("injection"):
+            return not_found("I can't verify the age limit for this add-on.")
+        return Reply(clause["text"], None, [f"{ADDON}, clause N4"])
     if zd and mat in ("tyre", "battery"):
         yesno = yes_no_q(q) or has(q, r"\bremove|\bwaive|\bmaaf|\bcover")
         grp = "tyres, tubes and batteries"
@@ -839,21 +917,24 @@ def rule_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
     # Depreciation rates
     if mat and has(q, r"depreciat|rate|percent|%|deduct|katega|how much"):
         v, why = _version_for(q, p, s)
+        if not s["start"] and has(q, r"\brc-2027-01\b|\b(?:jan(?:uary)? )?2027 (?:rate card|table|schedule a)\b",
+                                  r"\b(?:rate card|table|schedule a) (?:for |of )?(?:jan(?:uary)? )?2027\b"):
+            v = "2027"
         if v == "2027":
-            ix = load()
-            facts = ix.data.get("facts", {}).get(rules.RATE_CARD_2027_FILE, {})
-            rates = facts.get("rates", {})
-            if mat in rates:
-                r = f"{int(float(rates[mat]) * 100)}%"
-                return Reply(f"{r}. Rate Card Addendum RC-2027-01 replaces Schedule A for private car policies starting on or after "
-                             f"1 January 2027; its revised table (an image in the addendum) sets {r} for "
-                             f"{'rubber, nylon and plastic parts' if mat in ('plastic', 'rubber', 'nylon') else mat + ' parts'}.",
-                             r, [f"{rules.RATE_CARD_2027_FILE}, Revised Schedule A table"])
-        w = rules.WORDINGS[v]
+            rate = rules.part_rate(mat, rules.WORDINGS["v5"], 0, rules.RATE_CARD_2027_START)
+            if mat != "metal":
+                r = assessment.pct(rate)
+                group = "rubber, nylon and plastic parts" if mat in rules.PLASTIC_GROUP else mat + " parts"
+                return Reply(f"{r}. Rate Card Addendum RC-2027-01 replaces Schedule A for private car policies starting "
+                             f"on or after 1 January 2027. Its revised table sets {r} for {group}.",
+                             r, [rules.RATE_CARD_SOURCE])
+            # Metal age bands are unchanged under the addendum.
+        w = rules.WORDINGS["v5" if v == "2027" else v]
         if mat == "metal":
             bands = ", ".join(f"up to {b} months {int(r * 100)}%" for b, r in rules.METAL_BANDS) + ", beyond 10 years 50%"
+            source = rules.RATE_CARD_SOURCE if v == "2027" else f"{w.file}, Schedule A"
             return Reply(f"Metal parts depend on the vehicle's age in completed months from first registration to the loss "
-                         f"(Schedule A of wording {v}): {bands}.", None, [f"{w.file}, Schedule A", f"{w.file}, clause B5"])
+                         f"under Schedule A ({v}). The rates are {bands}.", None, [source, f"{w.file}, clause B5"])
         rate = rules.part_rate(mat, w, 0)
         r = f"{int(rate * 100)}%" if rate else "Nil"
         group = {"plastic": "rubber, nylon and plastic parts", "rubber": "rubber, nylon and plastic parts", "nylon": "rubber, nylon and plastic parts",
@@ -905,7 +986,7 @@ def rule_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
                      [f"{SOP}, section 6", f"{MANUAL}, section 14.3", f"{MANUAL}, section 2.4"])
 
     # Towing
-    if has(q, r"\btow|flatbed|hauled|recovery (truck|van|vehicle)|could not be driven|couldn.?t be driven|crane"):
+    if has(q, r"\btow(?:s|ed|ing)?\b|flatbed|hauled|recovery (truck|van|vehicle)|could not be driven|couldn.?t be driven|crane"):
         city = s["city"]
         if not city and has(q, r"outside (a |the )?metro|non-?metro|not (in )?a metro"):
             t = events.towing_limit(None, s["on"])
@@ -923,6 +1004,17 @@ def rule_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
         t = events.towing_limit(city, s["on"])
         return Reply(f"{assessment.inr(t['amount'])}. {t['explanation']}", t["amount"], t["sources"])
 
+    # The rainfall exception uses assessed payable, unlike the normal estimate threshold.
+    if has(q, r"photo") and has(q, r"rain|flood") and has(q, r"relief|exception|circular 41"):
+        file = events._circular_file("2026/41")
+        scope = events._circ_text("2026/41", "paragraph 1")
+        amounts = events._rupees(events._circ_text("2026/41", "paragraph 3"))
+        if not file or not scope or not amounts:
+            return not_found("I can't verify the rainfall relief conditions and payable limit.")
+        return Reply(f"The relief allows settlement on photographs up to an assessed payable of "
+                     f"{assessment.inr(amounts[0])}. {scope}", amounts[0],
+                     [f"{file}, paragraph 3", f"{file}, paragraph 1"])
+
     # Photo assessment limit
     if has(q, r"photo|photograph") and has(q, r"limit|up to|estimate|maximum|without a physical|assessed on"):
         cause = "flood_engine" if has(q, r"flood|rain") else "collision"
@@ -931,9 +1023,20 @@ def rule_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
                      "(4.6) still need a physical survey or referral whatever the estimate.", lim["limit"], lim["sources"])
 
     # Approval limits in general
+    regional = has(q, r"flood|rain") and ((s["city"] or "").lower() in events.WEST3 or has(q, r"\bwest[ -]3\b"))
+    if regional and has(q, r"approval|authority") and has(q, r"already|before|earlier|prior|retroactive"):
+        file = events._circular_file("2026/44")
+        scope, timing = (events._circ_text("2026/44", f"paragraph {n}") for n in (1, 4))
+        if not file or not scope or not timing:
+            return not_found("I can't verify when the regional authority change applies.")
+        issued = load().file_record(file).get("issued")
+        if not issued:
+            return not_found("I can't verify the issue date of the regional circular.")
+        return Reply(f"Circular 44 was issued on {events.human(issued)}. "
+                     f"{timing} {scope}", None, [f"{file}, paragraph 4", f"{file}, paragraph 1"])
     if has(q, r"approval limit|approve up to|ceiling|authority limit|limit .*approve|executive (can )?approve|executive ceiling"):
-        if has(q, r"flood|rain") and (s["city"] or "").lower() in events.WEST3:
-            f44 = next((f["file"] for f in load().data["files"] if f.get("circular_no") == "2026/44"), None)
+        if regional:
+            f44 = events._circular_file("2026/44")
             amt = events._rupees(events._circ_text("2026/44", "paragraph 2"))
             if f44 and amt:
                 return Reply(f"{assessment.inr(amt[0])}. Scanned circular LS/CL/2026/44 lowers the Claims Executive limit to "
@@ -952,6 +1055,13 @@ def rule_turn(q: str, p: access.Principal, s: dict) -> Reply | None:
         return Reply(f"75% of the IDV. For {why}, clause C7 of wording {v}: when the estimated repair cost (all parts, consumables "
                      "and labour before depreciation) exceeds 75% of the IDV, the claim is a constructive total loss, paid as the "
                      "IDV less the compulsory and voluntary deductibles.", "75%", [f"{w.file}, clause C7"])
+
+    # Check whether the cover changes the rule before quoting a Schedule B amount.
+    if has(q, r"engine protect|\bep\b") and has(q, r"deductible|excess") and not has(q, r"\d\s*cc"):
+        clause = load().chunk(ADDON, "clause P2")
+        if not clause or not eligible(clause, p.role) or clause.get("injection"):
+            return not_found("I can't verify how Engine Protect treats deductibles.")
+        return Reply(clause["text"], None, [f"{ADDON}, clause P2"])
 
     # Compulsory deductible
     if has(q, r"compulsory deductible|deductible"):
@@ -993,8 +1103,22 @@ GENERIC = set(tokenize("lanesure claim claims policy policies customer insurer i
 
 
 def fallback(question: str, q: str, p: access.Principal, s: dict) -> Reply:
-    hits = search(question, role=p.role if p.verified else "customer", k=5)
-    ranked = [h for h in hits if h.via == "search"]
+    hits = search(question, role=p.role if p.verified else "customer", k=5, links=False)
+    ranked = []
+    for h in hits:
+        c = h.chunk
+        if c.get("injection"):
+            continue
+        # A regional exception must not displace a general rule on an unscoped question.
+        region = c.get("region")
+        if region and region.lower() not in q and not (
+            (region == "West-3" and s["city"] in events.WEST3)
+            or (region == "North-2" and "delhi ncr" in q)
+            or has(q, r"region|locations?|exception|relief")
+            or (c.get("circular_no") and c["circular_no"] in q)
+        ):
+            continue
+        ranked.append(h)
     if not ranked:
         r = not_found("LaneSure's documents and records don't hold an answer to that. I won't guess.")
         r.kind = "fallback"
@@ -1002,7 +1126,18 @@ def fallback(question: str, q: str, p: access.Principal, s: dict) -> Reply:
     top = ranked[0]
     qt = {t for t in tokenize(question) if t not in GENERIC and len(t) > 2}
     ct = set(tokenize(top.chunk["text"] + " " + top.chunk.get("doc_title", "")))
-    overlap = len(qt & ct) / max(len(qt), 1)
+    matched = qt & ct
+    # Apply the same vocabulary as search to procedural excerpts. Count each original
+    # term once and require literal overlap so synonyms alone cannot trigger a reply.
+    if matched and top.chunk["doc_type"] in {"sop", "manual", "circular", "wording", "addon"}:
+        expanded = {t for t in qt if ct.intersection(expand([t]))}
+        if len(expanded) >= 3:
+            matched = expanded
+        if s["on"] and events.human(s["on"]).lower() in top.chunk["text"].lower():
+            # A complete matching date is stronger evidence than a month and year.
+            qt.add(s["on"].isoformat())
+            matched.add(s["on"].isoformat())
+    overlap = len(matched) / max(len(qt), 1)
     if overlap < 0.5 or top.score < 4:
         r = not_found("LaneSure's documents and records don't hold a rule that answers that, so I won't guess. "
                       "If it concerns a specific claim, please give the claim number.")
@@ -1010,11 +1145,15 @@ def fallback(question: str, q: str, p: access.Principal, s: dict) -> Reply:
         return r
     text = re.sub(r"\s+", " ", top.chunk["text"]).strip()
     text = re.sub(r"^(clause|section|paragraph)?\s*[A-Z]?\d+(\.\d+)?[A-Z]?\s+", "", text)
-    sentences = re.split(r"(?<=[.!?])\s+", text)
-    excerpt = " ".join(sentences[:3])[:600]
-    support = [h.citation for h in ranked[1:3] if h.chunk["authority"] <= top.chunk["authority"] and h.score > top.score * 0.8]
-    return Reply(f"According to {top.chunk['file']}, {top.chunk['locator']}: {excerpt}", None, [top.citation] + support,
-                 display={"evidence": [{"source": h.citation, "excerpt": h.chunk["text"][:300]} for h in ranked[:3]]},
+    # Section headings consume sentence slots. Keep short clauses intact, especially
+    # the closing exception or outcome. Never cut a condition mid-sentence.
+    if len(text) > 900:
+        r = not_found("That section is too long to quote safely. Please narrow the question to one rule.")
+        r.kind = "fallback"
+        return r
+    excerpt = access.redact_text(text, p)
+    return Reply(f"According to {top.chunk['file']}, {top.chunk['locator']}: {excerpt}", None, [top.citation],
+                 display={"evidence": [{"source": top.citation, "excerpt": excerpt}]},
                  kind="excerpt")
 
 

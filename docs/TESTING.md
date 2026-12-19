@@ -45,6 +45,21 @@ Use [28 retrieval prompts](../eval/retrieval.jsonl) independently of answer matc
 4. Compare paired changes in hit count, actual official results, warm p50/p95/max, cold latency and peak memory. Choose the simpler variant on ties. Reject any unauthorized hit or citation mismatch. Retain an anonymized failure trace showing extraction → rank → rule → value. Review every mismatch and a sample of correct answers for entailment. Check every numeric line sums and every cited reference exists. No LLM judge is necessary for exact measures.
 5. In EVALUATION.md include operating revision, date, commands, actual before/after numbers, per-level failures, one fixed example, remaining limits, cost from reported usage and D9 evidence separately. Include one command `python3 -m eval.run --url "$BASE_URL/ask" --suite extra` after implementing that wrapper. Keep the raw two-command route above available.
 
+## Direct and expanded retrieval metrics
+
+Report two figures and never merge them. **Direct hit@k** counts a question when the deciding unit is among the first k ranked results. **Expanded** also counts units reached by following references beyond rank k. A final reply cites more than search ranks, so also report **reply coverage**: the share of replies that cite the primary source and every labelled supporting source (`python -m eval.retrieve --answers`). The evaluator matches the returned file and the whole locator. A reference followed by a link is not a ranked hit.
+
+## Sealed pre-pilot set (100 questions)
+
+The 28 retrieval questions, 12 probes and 10 validation questions were all used for tuning. They are regression data. Before any pilot, draw a fresh set that nobody has tuned against.
+
+1. **Authors and reviewers.** One person writes each question and its expected result from the source documents, without running the assistant. A second reviewer settles disagreements. Record both.
+2. **Fields.** `id`, `group`, `user` (id and role), `question`, `expected_behaviour` (answer, clarify or refuse), `expected_value` or status, deciding `file` and `locator`, supporting `also` units, `author`, `reviewer`, `frozen_at` and the index fingerprint it was written against.
+3. **Mix.** Different claim IDs, all three roles, English and Hinglish (at least 20), novel phrasing, contradictory or superseded evidence, scans, audio and spreadsheets, and unanswerable or ambiguous cases (at least 15). Include pairs that differ only in a rule version or date.
+4. **Freeze, then run once.** Commit the file and record its hash before the first run. A question used to change code moves to the regression suite and is replaced from a new sample.
+5. **Report by group** and as fractions: value accuracy, direct and expanded hit@5, reviewer-judged citation support and completeness, clarification quality, missed refusals, incorrect refusals, disclosures, warm p95 and the slowest request. Targets are the PRD's: at least 90% direct hit@5 on answerable evidence questions, zero observed disclosure, warm p95 of 5 s or less and every request under 60 s.
+6. **Compare modes on the same questions:** engine only, model narration, and tool-assisted recovery. Report cost and latency per correctly resolved case. Keep the engine as the decision authority unless a mode shows a measured gain.
+
 ## Additional engineering tests
 
 | Injection or mutation | Required observation |

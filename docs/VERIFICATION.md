@@ -209,3 +209,23 @@ Known gaps, not hidden: REQ-09 voice is not verified on a real device. The evalu
 - Live SSE as guest, "Nil Dep tyre ka depreciation hata deta hai kya?" → answer event: "Nahi. Nil Dep tyres, tubes aur batteries ko cover nahi karta: … 50% depreciation lagta hai (add-on clause N2)." with value `no`. The model's Hinglish rewrite is now accepted. In 4.8 the engine template was shown instead.
 - Live official scorer: **110 of 110** (L1 7/7, L2 28/28, L3 51/51, L4 24/24), median 1,181 ms. Routes from the live logs for the 54 asks: 47 narrated by the model, 5 deterministic refusals, 1 rewrite rejected for planted text, 1 restricted evidence.
 - Live counter today: 236 calls, 140,434 tokens, $0.0251 (cap $0.50/day).
+
+## Re-verification of the working tree · 19 Dec 2026, about 07:20–07:55 IST
+
+Context: the working tree is ahead of the live build (`595f3e8`) with the changes described in [AI_SYSTEM_DESIGN_REVIEW.md](AI_SYSTEM_DESIGN_REVIEW.md). Environment: macOS, `.venv` Python 3.12.15, `MODEL_MODE=local`, business date 2026-12-18. No deployment, no provider call, no spend. These commands were re-run independently of the review.
+
+| Command | Observed |
+|---|---|
+| `python -m pytest -q tests` | **196 passed, 4 skipped** (deployed-only), 2 FastAPI `on_event` deprecation warnings, 15.5 s |
+| `python -m app.ingest --verify --quiet` | 107 files into 788 units, fingerprint `40b4e7f0d41af31c4a00`. Accepted 96, quarantined 7, restricted 2, unreadable 2. **32/32 checks passed** |
+| `python -m eval.retrieve --questions eval/retrieval.jsonl --answers` | BM25 39.3% / 78.6%; hybrid 71.4% / 96.4%; linked 71.4% / 96.4% direct, 100% expanded. Local citation coverage: primary 28/28, all required 28/28 |
+| same, `eval/fit_probe.jsonl` | hybrid hit@1 91.7%, hit@5 100%; coverage 12/12 |
+| same, `eval/fit_validation.jsonl` | hybrid hit@1 60.0%, hit@5 100%; coverage 10/10 |
+| `python -m eval.llm_run --mode local` | 216 turns, all nine suites at maximum, official 110/110 (44/44), refusal precision and recall 1.0, citation validity 578/578, numeric exactness 53/53, injection 22/22, no PII leaks, p95 3 ms |
+| `python -m eval.llm_run --compare … eval/results/llm_run7_paid --gate` (current local vs archived run 7) | GATE: PASS. This rescored the archived model run. It does not show that the changed code works in model mode |
+| `npm --prefix web ci && npm --prefix web run build` | Passed. Output in `app/static` (gitignored) |
+| `python -m compileall -q app eval tests scripts tools` | Passed. No linter is configured in the repository |
+
+Corrections to earlier entries in this log: the run-7 files hold **216** turns (earlier entries say 210). The "96.4% hit@5 (linked)" quoted for the earlier build counted units reached by link beyond rank five; the direct figure for that build was 89.3%.
+
+Not verified here: the live endpoint on the changed revision, model mode on the changed code, voice on a real device, cold start and concurrency on the public URL, and the source of the OpenRouter credit.

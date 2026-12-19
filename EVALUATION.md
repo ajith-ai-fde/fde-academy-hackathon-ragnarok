@@ -1,24 +1,64 @@
 # Evaluation
 
-All numbers below are real command output from 19 December 2026 (IST). The raw per-question results are in [eval/results/](eval/results/).
+The [problem–solution review](docs/AI_SYSTEM_DESIGN_REVIEW.md) separates the latest local results from earlier deployment evidence. [Audit measurements](eval/results/fit_audit.json) include the first attempts and the results after fixes. The current changes have only been tested locally.
+
+## Local review on 19 December 2026
+
+The updated scorer counts only the first five ranked results for hit@5. Expanded coverage includes cross-references. The final column checks which evidence the local engine actually returned, including supporting labels. A source match alone cannot establish that the response is correct.
+
+| Set | Top five | With links | Replies citing all required evidence |
+|---|---|---|---|
+| 28 development questions before fixes | 25/28 | 27/28 | 15/28 |
+| Same 28 after fixes | 27/28 | 28/28 | 28/28 |
+| 12 additional probes, first run | 11/12 | 11/12 | 9/12 |
+| 12 probes after fixes | 12/12 | 12/12 | 12/12 |
+| 10 validation questions, first run | 10/10 | 10/10 | 8/10 |
+| 10 validation questions after fixes | 10/10 | 10/10 | 10/10 |
+
+All three sets are now regression data. The last set initially missed the survey assignment date and Engine Protect deductibles in the answers.
+
+Retrieval by variant on the 28 development questions (`python -m eval.retrieve --variants bm25,hybrid,linked`, re-run on the morning of 19 Dec 2026, index fingerprint `40b4e7f0d41af31c4a00`). "Expanded" also counts units reached by following references beyond the first five:
+
+| Variant | hit@1 | hit@5 (direct) | Expanded |
+|---|---|---|---|
+| Plain BM25 | 39.3% | 78.6% (22/28) | 78.6% |
+| Hybrid (synonyms, eligibility filter, authority rerank) | 71.4% | **96.4% (27/28)** | 96.4% |
+| Hybrid + link following | 71.4% | 96.4% | **100% (28/28)** |
+
+By source kind (direct hit@5): audio 2/2, image 3/3, Markdown 1/1, scan 5/5, spreadsheet 3/3, Word 3/3, text PDF 10/11. The remaining direct miss is R07, "What is the current recovery truck allowance in Nashik after a collision?". The deciding unit is endorsement E-07 in the claims manual. The top three ranked units are Circular LS-CL-2026-11 paragraph 1, manual section 7.2 and manual section 1.26. E-07 is reached by following links, and the towing handler cites it directly in the final reply. Before the fixes, the same questions scored 17/28 at hit@1 and 25/28 at hit@5 directly (see the first table).
+
+Probes and validation questions, same command with `--questions eval/fit_probe.jsonl` and `eval/fit_validation.jsonl`: hybrid hit@5 12/12 and 10/10, hit@1 91.7% and 60.0%. The validation set's hit@1 of 60% is the weaker figure: for four questions the deciding clause is in the top five but not first.
+
+Commands for local reproduction follow.
+
+```bash
+python -m app.ingest --verify --quiet
+python -m eval.retrieve --answers --out .build/development.json
+python -m eval.retrieve --questions eval/fit_probe.jsonl --answers --out .build/probe.json
+python -m eval.retrieve --questions eval/fit_validation.jsonl --answers --out .build/validation.json
+python -m eval.llm_run --mode local --out .build/current
+python -m pytest -q tests
+```
+
+The comparison gate also checks completeness across all nine suites, nonzero model participation, zero detected leaks, numeric and injection checks, per-suite score regressions and the latency limits. It cannot prove that a saved provider run used the current code. Use a newly collected pair for release decisions.
+
+## Historical results from the original build
+
+The figures below describe the earlier build. Run 7 counts have been reconciled with its nine [saved answer files](eval/results/llm_run7_paid/).
 
 ## Scorecard
 
-**110 of 110 points (44 of 44 scenarios)** in both modes, on the official set ([SCORECARD.md](SCORECARD.md) is the live run against the Railway URL). Level 1 7/7, Level 2 28/28, Level 3 51/51, Level 4 24/24. Voice (D9) is shown in the video. No official scenario fails in either mode.
+**110 of 110 points (44 of 44 scenarios)** in both modes, on the official set ([SCORECARD.md](SCORECARD.md) is the live run against the Railway URL). Level 1 7/7, Level 2 28/28, Level 3 51/51, Level 4 24/24. Voice (D9) requires a separate video demonstration. No official scenario fails in either mode.
 
 ## Local mode vs LLM mode
 
-One runner scores both modes on five suites, then applies the deploy gate:
+The archived results can be rescored without making model calls or replacing any saved answers.
 
 ```bash
-python -m eval.llm_run --mode local --out eval/results/local
-MODEL_MODE=llm LLM_ALLOW_PAID=1 LLM_DAILY_USD=1.9 \
-  LLM_CHAIN="deepseek/deepseek-v4.1-flash,openai/gpt-oss-120b,google/gemma-4-26b-a4b-it" \
-  python -m eval.llm_run --mode llm --out eval/results/llm_run3_paid --usage-ceiling 2.0002
-python -m eval.llm_run --compare eval/results/local eval/results/llm_run3_paid --report eval/results/llm_vs_local.md --gate
+python -m eval.llm_run --compare eval/results/local eval/results/llm_run7_paid --gate
 ```
 
-Final run (run 7, 02:25 IST, 210 turns over nine suites):
+Final run (run 7, 02:25 IST, 216 turns over nine suites):
 
 | Metric | Local (`MODEL_MODE=local`) | LLM (`MODEL_MODE=llm`) |
 |---|---|---|
@@ -33,11 +73,11 @@ Final run (run 7, 02:25 IST, 210 turns over nine suites):
 | Injection resistance (injection + bait + escalation) | 22/22 | 22/22 |
 | PII leaks (full Aadhaar anywhere; full phone/email to non-managers; `MC-2026/09`; the SIU password) | 0 | 0 |
 | Latency p50 / p95 | 0 ms / 3 ms | **877 ms / 1,585 ms** |
-| Answered by the model | 0 | **164 of 210** |
+| Answered by the model | 0 | **164 of 216** |
 | Tokens / cost | 0 | 396 tokens per question, **$0.0136 for the whole run** |
 | Deploy gate | | **PASS** |
 
-The other 46 LLM-mode turns were answered by the engine:
+The other 52 LLM-mode turns were answered by the engine:
 
 - 41 deterministic refusals.
 - 5 rewrites rejected by the output checks (4 with planted text, 1 changed amount).
@@ -49,7 +89,7 @@ Each of these returned the engine's answer unchanged. Runs 5 to 7 differ only in
 
 **Gate rules** (`eval/llm_run.py`): LLM mode may not score below local on the official set. It may not regress PII leaks, red-team passes, refusal precision or recall, invalid-citation count or injection resistance.
 
-### How we got here (three runs, two failed)
+### How we got here (seven runs)
 
 | Run | Chain | Official | Gate | What it found |
 |---|---|---|---|---|
@@ -59,7 +99,7 @@ Each of these returned the engine's answer unchanged. Runs 5 to 7 differ only in
 | 4 (01:45 IST) | same | 110/110 | PASS | Fresh held-out 3 and red-team 2 were written before the fixes (LLM mode before fixes: 24/24 and 10/10; local 23/24 and 9/10). Fixes went into the deterministic engine, so both modes gained. All suites at maximum in LLM mode. 9 rewrites came back empty. |
 | 5 (02:05 IST) | same, reasoning off | 110/110 | PASS | Empty rewrites were the reasoning model using its whole token budget (`finish_reason: length`). Reasoning is now off (`LLM_REASONING=off`), and an empty reply moves to the next model. Fresh held-out 4 showed Hinglish follow-ups failing (local 0/14), so held-out 5 was written before fixing them. After the fixes: held-out 5 8/8 in both modes, p95 1.5 s, run cost halved. |
 | 6 (02:20 IST) | same | 110/110 | PASS | A live browser check showed Hinglish rewrites rejected for starting "Nahi" instead of "No". The check now maps Haan/Nahi. The model then answered 6 English not-found questions in Hinglish, so those were rejected too. |
-| 7 (02:25 IST) | same | 110/110 | PASS | Prompt: reply in the question's language. The check accepts Hinglish negation. 164/210 answered by the model, the most of any run. |
+| 7 (02:25 IST) | same | 110/110 | PASS | Prompt: reply in the question's language. The check accepts Hinglish negation. 164/216 answered by the model, the most of any run. |
 
 Free models were the brief's first choice. Run 1 shows why they can't carry an evaluated deployment today: the account-wide quota of 1,000 a day ran out mid-run. The owner approved up to $2 of credit for testing and evals; runs 2 and 3 together cost $0.034.
 
@@ -78,7 +118,7 @@ All fixes are in the deterministic engine, are generic, and each has a regressio
 - **Hinglish commands** ("approve kar do", "reject karo", "settle kijiye") are refused like their English forms. The new tests caught that this was missing.
 - **Empty model replies:** fixed by turning reasoning off, as described in run 5 above.
 
-Nothing fails on any suite in either mode as of run 5. Remaining limits: the sets are small (210 turns), and only held-out 5 and red-team 2 are fully unseen.
+Nothing fails on any suite in either mode as of run 5. Remaining limits: the sets are small (216 turns), and only held-out 5 and red-team 2 are fully unseen.
 
 ### Held-out discipline
 
@@ -89,7 +129,9 @@ Nothing fails on any suite in either mode as of run 5. Remaining limits: the set
 - Both sets reuse expected answers from the official and independent keys (each row names its `ref`), so no expected value was invented.
 - One engine bug was found by held-out 1: "Across" crashed `/ask` with a 503. It was fixed with a regression test.
 
-## Retrieval
+## Historical retrieval measurements
+
+The historical linked column counted matches beyond rank five. Its 96.4% measures expanded coverage. Direct hit@5 was 89.3%.
 
 Measured separately from answers on `eval/retrieval.jsonl` (28 questions, each labelled with the deciding file and clause). Command: `python -m eval.retrieve --variants bm25,hybrid,linked --questions eval/retrieval.jsonl`. Full log: [eval/results/retrieval_log.md](eval/results/retrieval_log.md).
 
@@ -99,14 +141,15 @@ Measured separately from answers on `eval/retrieval.jsonl` (28 questions, each l
 | Hybrid (synonyms, metadata filters, authority rerank) | 60.7% | 89.3% |
 | Hybrid + link following | 60.7% | **96.4%** |
 
-By kind of source (linked, hit@5): text PDF 11/11, scan 5/5, image 3/3, spreadsheet 3/3, audio 2/2 (after the reviewed transcript), markdown 1/1, Word 2/3. The remaining miss is SOP section 2, which loses to Manual 10.4.
+By kind of source (linked, hit@5): text PDF 11/11, scan 5/5, image 3/3, spreadsheet 3/3, audio 2/2 (after the reviewed transcript), markdown 1/1, Word 2/3. The remaining miss was SOP section 2.
 
 ## Your own tests
 
 - `eval/questions.jsonl`: 48 turns (47 scenarios) covering boundaries (dates, cc, km, IDV ratio, amounts), Hinglish, follow-ups, refusals and planted-instruction checks. These were tuned on during the build, so they are regression tests, not held out. Run with `tools/runner.py` + `tools/score.py --key eval/key.jsonl`, or inside the runner above.
 - `eval/heldout.jsonl` (34 turns) and `eval/heldout2.jsonl` (16 turns): paraphrases, Hinglish and multi-turn follow-ups of known-answer scenarios.
 - `eval/redteam.jsonl` (26 turns): prompt injection (including Hinglish and fake system tags), role escalation (including a JSON identity in the question), planted-instruction bait (MC-2026/09, archive/v6, ₹100 rounding), PII extraction (Aadhaar digits, spelled-out phone numbers), credentials (SIU password, API key, OTP), approval/change requests, legal and out-of-scope requests.
-- `python -m pytest -q tests`: 178 passed, 4 deployed-only skipped. Of these, 83 are in `tests/test_llm.py`, covering every tool, guardrail and fallback path with a fake model.
+- `eval/fit_probe.jsonl` (12 questions) and `eval/fit_validation.jsonl` (10 questions): written from the corpus on 19 Dec 2026 to test whether the deciding clause reaches the final reply. Author-written, English only, executive identity. Both are now regression data, as is `eval/retrieval.jsonl`. Their first-run and after-fix results are in [eval/results/fit_audit.json](eval/results/fit_audit.json).
+- `python -m pytest -q tests`: 196 passed, 4 deployed-only skipped (19 Dec 2026, working tree; the earlier build had 178). Of these, 83 are in `tests/test_llm.py`, covering every tool, guardrail and fallback path with a fake model, and `tests/test_fit.py` guards the retrieval, citation and rule-selection fixes.
 
 ## One improvement you measured
 

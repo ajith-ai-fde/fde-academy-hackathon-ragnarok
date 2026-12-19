@@ -68,8 +68,23 @@ METAL_BANDS = [(6, D("0")), (12, D("0.05")), (24, D("0.10")), (36, D("0.15")), (
                (120, D("0.40"))]
 METAL_BEYOND = D("0.50")
 
-# RC-2027-01 (table image on page 1). Transcribed in app/ingest/reviewed.json; filled at load time when verified.
-RATE_CARD_2027: dict[str, Decimal] = {}
+RATE_CARD_SOURCE = f"{RATE_CARD_2027_FILE}, Revised Schedule A table"
+
+
+class MissingRateCard(ValueError):
+    """A post-revision calculation cannot use a superseded rate."""
+
+
+def revised_rates() -> dict[str, str]:
+    from .retrieval import load
+    ix = load()
+    unit = ix.chunk(RATE_CARD_2027_FILE, "Revised Schedule A table")
+    if not unit or unit["outcome"] != "accepted":
+        raise MissingRateCard
+    rates = ix.data.get("facts", {}).get(RATE_CARD_2027_FILE, {}).get("rates")
+    if not rates:
+        raise MissingRateCard
+    return rates
 
 # SOP section 5 approval authority on the payable amount.
 APPROVAL_LIMITS = [(150_000, "claims_executive"), (500_000, "claims_manager")]
@@ -78,8 +93,12 @@ APPROVAL_TOP = "head_of_claims"
 
 def part_rate(material: str, wording: Wording, age_months: int, policy_start: date | None = None) -> Decimal:
     m = (material or "").strip().lower()
-    if policy_start and policy_start >= RATE_CARD_2027_START and m in RATE_CARD_2027:
-        return RATE_CARD_2027[m]
+    if policy_start and policy_start >= RATE_CARD_2027_START:
+        rates = revised_rates()
+        if m != "metal":  # Revised Schedule A explicitly retains the existing age bands.
+            if m not in rates:
+                raise MissingRateCard
+            return D(rates[m])
     if m in FIXED_RATES:
         return FIXED_RATES[m]
     if m in PLASTIC_GROUP:

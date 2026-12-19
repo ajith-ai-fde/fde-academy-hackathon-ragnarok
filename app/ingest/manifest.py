@@ -283,8 +283,22 @@ def _fingerprint(files: list[tuple[str, str]], db_sha: str) -> str:
         h.update(f"{rel}:{sha}\n".encode())
     h.update(db_sha.encode())
     h.update(PARSER_REVISION.encode())
+    h.update(config.business_date().isoformat().encode())
     h.update(media.REVIEWED_PATH.read_bytes())
     return h.hexdigest()[:20]
+
+
+def _documents(root: Path):
+    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+        rel = path.relative_to(root).as_posix()
+        if not path.name.startswith(".") and ".." not in rel:
+            yield path, rel
+
+
+def current_fingerprint() -> str:
+    """Recompute the build inputs once at startup or staging, never per question."""
+    hashes = [(rel, sha256(path)) for path, rel in _documents(config.documents_dir())]
+    return _fingerprint(hashes, sha256(config.db_path()))
 
 
 def build(out_dir: Path | None = None, verbose: bool = False) -> dict:
@@ -293,10 +307,8 @@ def build(out_dir: Path | None = None, verbose: bool = False) -> dict:
     out_dir = out_dir or config.index_dir()
     files, chunks = [], []
     hashes = []
-    for path in sorted(p for p in root.rglob("*") if p.is_file()):
-        rel = path.relative_to(root).as_posix()
-        if path.name.startswith(".") or ".." in rel:
-            continue
+    media.reviewed.cache_clear()
+    for path, rel in _documents(root):
         sha = sha256(path)
         hashes.append((rel, sha))
         meta = classify(rel)

@@ -154,10 +154,14 @@ def assess(claim_no: str, items: list[dict] | None = None, claim_row: dict | Non
                 a.excluded.append(Line("Consumables", consumables, "no Consumables add-on, clause C4"))
                 src.add(f"{w.file}, clause C4")
         value = parts - depreciation + labour + allowed - comp - vol
-        a.lines = [Line("Parts", parts), Line("Depreciation", -depreciation, _dep_note(zd, w, a.age_months)),
+        note = _dep_note(zd, w, a.age_months)
+        if start >= rules.RATE_CARD_2027_START and not zd:
+            note = f"Revised Schedule A, RC-2027-01, vehicle age {a.age_months} completed months"
+        a.lines = [Line("Parts", parts), Line("Depreciation", -depreciation, note),
                    Line("Labour", labour), Line("Consumables allowed", allowed),
                    Line("Compulsory deductible", -comp), Line("Voluntary deductible", -vol)]
-        src |= {f"{w.file}, clause C3", f"{w.file}, Schedule A"}
+        schedule = rules.RATE_CARD_SOURCE if start >= rules.RATE_CARD_2027_START else f"{w.file}, Schedule A"
+        src |= {f"{w.file}, clause C3", schedule}
         if vol:
             src.add(f"{w.file}, clause C6")
         if zd:
