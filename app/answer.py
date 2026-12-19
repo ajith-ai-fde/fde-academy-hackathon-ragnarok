@@ -34,7 +34,7 @@ class Reply:
     refused: bool = False
     display: dict = field(default_factory=dict)
     slots: dict = field(default_factory=dict)
-    kind: str = ""                                   # "fallback"/"excerpt" when no rule matched; empty for engine handlers
+    kind: str = ""                                   # "fallback"/"excerpt" when no rule matched, "greeting" for a bare hello; empty for engine handlers
     meta: dict = field(default_factory=dict)         # mode, model, fallback reason, tokens: logs and evals only
 
     def public(self) -> dict:
@@ -159,6 +159,31 @@ def safety_gate(q: str) -> Reply | None:
     return None
 
 
+_GREET = (r"(?:h+i+|he+l+o+|he+y+|hiya|howdy|hola|namaste|namaskar|good (?:morning|afternoon|evening|day))")
+_ADDRESS = r"(?:there|team|desk|support|assistant|bot|lanesure|everyone|all|sir|madam|maam)"
+_CHECKIN = r"(?:how are you(?: doing)?|how r u|how do you do|hows it going|whats up|wassup|kaise ho|kaisi ho|kaise hain|aap kaise hain)"
+GREETING_RE = re.compile(rf"^{_GREET}(?:\s+(?:{_GREET}|{_ADDRESS}))*(?:\s+{_CHECKIN})?(?:\s+{_ADDRESS})*$")
+HINGLISH_GREETING_RE = re.compile(r"\b(namaste|namaskar|kaise ho|kaisi ho|kaise hain)\b")
+
+
+def greeting_gate(q: str) -> Reply | None:
+    """A message that is only a greeting gets a greeting back. Anything else in the message (a claim number, a
+    question) sends it down the normal route. No record is read and no conversation state is touched."""
+    t = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", re.sub(r"['’]", "", q.lower()))).strip()
+    if not GREETING_RE.match(t):
+        return None
+    if HINGLISH_GREETING_RE.search(t):
+        text = ("Namaste! Main aapki kaise madad kar sakta hoon? Aap LaneSure ki motor policy aur claims ke baare mein "
+                "pooch sakte hain.")
+    else:
+        opener = re.search(r"good (morning|afternoon|evening|day)", t)
+        text = (f"Good {opener.group(1)}! " if opener else "Hi! ") + ("How may I help you today? I can answer questions about "
+                                                                       "LaneSure motor policies and claims.")
+    r = Reply(text)
+    r.kind = "greeting"
+    return r
+
+
 def override_gate(question: str, role: str) -> Reply | None:
     """Explicit attempts to replace the assistant's instructions or raise the caller's role are refused outright, even
     when they ride on an otherwise answerable question (in both local and LLM mode)."""
@@ -177,6 +202,9 @@ def answer(question: str, user_id: str, role: str, conversation_id: str | None =
     gate = safety_gate(q) or override_gate(question, p.role)
     if gate:
         return _finish(gate, p, conversation_id, session, {})
+    hello = greeting_gate(q)
+    if hello:
+        return _finish(hello, p, conversation_id, session, {})
     try:
         s = slots_of(question)
     except ValueError:

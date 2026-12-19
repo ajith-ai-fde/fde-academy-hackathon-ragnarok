@@ -300,6 +300,13 @@ def test_refusals_never_reach_the_model():
     assert not f.calls
 
 
+def test_greeting_is_answered_locally_without_the_model():
+    f = use(Fake(say("should not be called")))
+    r = respond("Hello", "CU-10001", "customer")
+    assert r.answer.startswith("Hi! How may I help you today?") and not r.refused
+    assert r.meta == {"mode": "local", "reason": "greeting_is_deterministic"} and not f.calls
+
+
 def test_restricted_evidence_never_reaches_the_model():
     f = use(Fake(say("x")))
     r = respond("Does the SIU recommend rejecting claim CL-26-0005252?", *MGR)

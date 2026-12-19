@@ -74,6 +74,8 @@ def respond(question: str, user_id: str, role: str, conversation_id: str | None 
         return _tag(local, "local", fallback="disabled" if config.model_mode() == "llm" else None)
     if local.refused:
         return _tag(local, "local", reason="refusal_is_deterministic")
+    if local.kind == "greeting":
+        return _tag(local, "local", reason="greeting_is_deterministic")
     if any(any(x in s for x in tools.RESTRICTED_FILES) for s in local.sources):
         return _tag(local, "local", reason="restricted_evidence")
     # Only questions no rule matched go to the tool-using model. A handler's deliberate not_found (an unreadable fax,
